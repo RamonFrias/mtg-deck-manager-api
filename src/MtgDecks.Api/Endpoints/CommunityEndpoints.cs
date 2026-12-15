@@ -74,9 +74,9 @@ internal static class CommunityEndpoints
         {
             errors["owner"] = [$"A busca pode ter no máximo {ListPublicDecks.MaxFilterLength} caracteres."];
         }
-        if (page < 1)
+        if (page is < 1 or > ListPublicDecks.MaxPage)
         {
-            errors["page"] = ["A página começa em 1."];
+            errors["page"] = [$"A página vai de 1 a {ListPublicDecks.MaxPage}."];
         }
         if (pageSize is < 1 or > ListPublicDecks.MaxPageSize)
         {

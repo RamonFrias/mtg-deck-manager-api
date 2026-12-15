@@ -84,6 +84,7 @@ public class CommunityEndpointsTests(MySqlFixture db)
     [InlineData("format=7", "format")]
     [InlineData("colors=RX", "colors")]
     [InlineData("page=0", "page")]
+    [InlineData("page=2147483647&pageSize=50", "page")]
     [InlineData("pageSize=51", "pageSize")]
     public async Task Filtro_invalido_responde_400(string query, string campo)
     {
