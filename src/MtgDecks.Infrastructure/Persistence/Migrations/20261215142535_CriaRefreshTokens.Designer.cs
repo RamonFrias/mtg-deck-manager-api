@@ -11,7 +11,7 @@ using MtgDecks.Infrastructure.Persistence;
 namespace MtgDecks.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261215133353_CriaRefreshTokens")]
+    [Migration("20261215142535_CriaRefreshTokens")]
     partial class CriaRefreshTokens
     {
         /// <inheritdoc />
@@ -82,6 +82,106 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("UserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("MtgDecks.Domain.Decks.Deck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Colors")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CommanderCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<int>("Format")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("MainCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("SideboardCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsPublic", "UpdatedAt");
+
+                    b.HasIndex("OwnerId", "UpdatedAt");
+
+                    b.ToTable("Decks", (string)null);
+                });
+
+            modelBuilder.Entity("MtgDecks.Domain.Decks.DeckCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("AnyNumberAllowed")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("CanBeCommander")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("ColorIdentity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Colors")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("DeckId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("IsBasicLand")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_as_ci");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ScryfallId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Zone")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeckId", "Name", "Zone")
+                        .IsUnique();
+
+                    b.ToTable("DeckCards", (string)null);
                 });
 
             modelBuilder.Entity("MtgDecks.Infrastructure.Identity.AppUser", b =>
@@ -227,6 +327,24 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MtgDecks.Domain.Decks.Deck", b =>
+                {
+                    b.HasOne("MtgDecks.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MtgDecks.Domain.Decks.DeckCard", b =>
+                {
+                    b.HasOne("MtgDecks.Domain.Decks.Deck", null)
+                        .WithMany("Cards")
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MtgDecks.Infrastructure.Identity.RefreshToken", b =>
                 {
                     b.HasOne("MtgDecks.Infrastructure.Identity.AppUser", null)
@@ -234,6 +352,11 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("MtgDecks.Domain.Decks.Deck", b =>
+                {
+                    b.Navigation("Cards");
                 });
 #pragma warning restore 612, 618
         }

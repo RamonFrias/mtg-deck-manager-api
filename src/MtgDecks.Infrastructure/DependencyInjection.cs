@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MtgDecks.Application.Cards;
+using MtgDecks.Application.Decks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -32,7 +34,54 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options => options.UseMySQL(connectionString));
         services.AddAccounts(JwtSettings.FromConfiguration(configuration, environment));
+        services.AddScryfall(configuration);
+        services.AddDecks();
         return services;
+    }
+
+    /// <summary>Casos de uso de deck (a Application não tem pacote de DI; o registro fica aqui).</summary>
+    private static void AddDecks(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IDeckRepository, DeckRepository>();
+        services.AddScoped<DeckCardResolver>();
+        services.AddScoped<DeckInputValidator>();
+        services.AddScoped<DeckViewBuilder>();
+        services.AddScoped<CreateDeck>();
+        services.AddScoped<UpdateDeck>();
+        services.AddScoped<DeleteDeck>();
+        services.AddScoped<GetDeck>();
+        services.AddScoped<ListMyDecks>();
+        services.AddScoped<ListPublicDecks>();
+        services.AddScoped<ImportDeck>();
+        services.AddScoped<ExportDeck>();
+    }
+
+    /// <summary>Catálogo de cartas pela Scryfall (skill scryfall): cache, limite de taxa e resiliência.</summary>
+    private static void AddScryfall(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ScryfallRateGate>();
+        services.AddSingleton<ScryfallCache>();
+        services.AddTransient<ScryfallRateLimitHandler>();
+
+        services
+            .AddHttpClient<ICardCatalog, ScryfallCardCatalog>(client =>
+            {
+                client.BaseAddress = new Uri(configuration["Scryfall:BaseUrl"] ?? "https://api.scryfall.com/");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("MtgDeckManager/1.0");
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+            })
+            // Ordem importa: a resiliência fica por fora, então cada nova tentativa também passa pelo limite de taxa.
+            // Ela tenta de novo em 408, 429 (respeitando o Retry-After) e 5xx.
+            .AddStandardResilienceHandler(options =>
+            {
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(15);
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+            });
+        services.AddHttpClient<ICardCatalog, ScryfallCardCatalog>()
+            .AddHttpMessageHandler<ScryfallRateLimitHandler>();
     }
 
     /// <summary>

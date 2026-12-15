@@ -186,10 +186,10 @@ Guarde os backups fora da VPS. Os volumes `mtgdecks_api-chaves` (chaves do cooki
 - [x] Autenticação: cadastro, login e logout por nome de usuário
 - [x] Decks: criar, editar, excluir e ver; formatos com regras de limite; deck público ou privado
 - [x] Cartas: autocomplete e validação pela Scryfall
-- [ ] Comunidade: ver os decks públicos de outros jogadores
+- [x] Comunidade: ver os decks públicos de outros jogadores
 - [x] Autenticação por token para o app mobile (JWT + refresh token, ADR 0010)
-- [ ] Deploy: proxy reverso com HTTPS e `ForwardedHeaders` (o limite de requisições por IP depende disso)
-- [ ] Importar e exportar lista no formato do MTG Arena
+- [x] Deploy preparado: imagens Docker, proxy reverso com HTTPS (Caddy) e `ForwardedHeaders` (veja [Deploy](#deploy); ainda não publicado)
+- [x] Importar e exportar lista no formato do MTG Arena
 
 ## Contribuindo
 

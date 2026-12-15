@@ -12,4 +12,7 @@ Cada decisão importante vira um arquivo curto: contexto, decisão, alternativas
 | [0006](0006-repositorios-separados.md) | API e web em repositórios separados | Aceito |
 | [0007](0007-regras-de-conta.md) | Regras de conta: nome de usuário, senha, e-mail e bloqueio | Aceito (nome complementado pelo 0008) |
 | [0008](0008-nome-sem-caracteres-invisiveis.md) | Nome de usuário sem caracteres invisíveis | Aceito |
+| [0009](0009-decks-cores-comandante-e-comunidade.md) | Decks: cores calculadas, zona do comandante e comunidade | Aceito |
 | [0010](0010-token-para-mobile.md) | Token JWT com refresh token para o app mobile | Aceito |
+| [0011](0011-deploy-com-proxy-reverso.md) | Deploy com Docker Compose e Caddy como proxy reverso | Aceito |
+| [0012](0012-importar-exportar-formato-arena.md) | Importar e exportar no formato do MTG Arena | Aceito |

@@ -34,6 +34,9 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
 
     public const int AutocompleteMinLength = 2;
 
+    /// <summary>Quantos nomes não encontrados no lote ainda tentam o /cards/named, um por um (limite de chamadas).</summary>
+    public const int MaxExactRetries = 20;
+
     private static readonly TimeSpan s_ttl = TimeSpan.FromHours(12);
 
     /// <summary>Carta que sumiu da Scryfall: lembra por pouco tempo, para um deck público não refazer a chamada a cada visita.</summary>
@@ -116,26 +119,40 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
             }
         }
 
+        var retry = new List<string>();
         foreach (var batch in missing.Chunk(CollectionBatchSize))
         {
             var cards = await PostCollectionAsync([.. batch.Select(n => (object)new { name = n })], cancellationToken);
             foreach (var name in batch)
             {
-                var card = cards.FirstOrDefault(c => Matches(c, name));
-                Store(NameKey(name), new CachedCard(card));
-                if (card is null)
+                if (cards.FirstOrDefault(c => Matches(c, name)) is { } card)
                 {
-                    notFound.Add(name);
+                    Remember(name, card, found);
                 }
                 else
                 {
-                    found[name] = card;
-                    Store(IdKey(card.ScryfallId), new CachedCard(card));
+                    retry.Add(name);
                 }
             }
         }
 
-        return new CardLookup(found, notFound);
+        // O /cards/collection só acha pelo nome completo; o Arena exporta só a frente das cartas de duas faces
+        // ("Delver of Secrets"). O /cards/named?exact= acha pela face.
+        // Acima do limite, o nome fica sem conferir (e fora do cache), em vez de virar "não existe".
+        foreach (var name in retry.Take(MaxExactRetries))
+        {
+            if (await GetNamedAsync("exact", name, cancellationToken) is { } card)
+            {
+                Remember(name, card, found);
+            }
+            else
+            {
+                Store(NameKey(name), new CachedCard(null));
+                notFound.Add(name);
+            }
+        }
+
+        return new CardLookup(found, notFound, [.. retry.Skip(MaxExactRetries)]);
     }
 
     public async Task<IReadOnlyDictionary<Guid, CardInfo>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
@@ -172,6 +189,13 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
         }
 
         return result;
+    }
+
+    private void Remember(string name, CardInfo card, Dictionary<string, CardInfo> found)
+    {
+        found[name] = card;
+        Store(NameKey(name), new CachedCard(card));
+        Store(IdKey(card.ScryfallId), new CachedCard(card));
     }
 
     private async Task<CardInfo?> GetNamedAsync(string mode, string name, CancellationToken cancellationToken)

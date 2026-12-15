@@ -11,6 +11,8 @@ namespace MtgDecks.Infrastructure.Persistence;
 /// </summary>
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityUserContext<AppUser, Guid>(options)
 {
+    public DbSet<Deck> Decks => Set<Deck>();
+
     /// <summary>Refresh tokens do app mobile (ADR 0010).</summary>
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 

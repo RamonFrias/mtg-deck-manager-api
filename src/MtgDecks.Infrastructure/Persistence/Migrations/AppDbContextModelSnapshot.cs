@@ -324,6 +324,24 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MtgDecks.Domain.Decks.Deck", b =>
+                {
+                    b.HasOne("MtgDecks.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MtgDecks.Domain.Decks.DeckCard", b =>
+                {
+                    b.HasOne("MtgDecks.Domain.Decks.Deck", null)
+                        .WithMany("Cards")
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MtgDecks.Infrastructure.Identity.RefreshToken", b =>
                 {
                     b.HasOne("MtgDecks.Infrastructure.Identity.AppUser", null)
@@ -331,6 +349,11 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("MtgDecks.Domain.Decks.Deck", b =>
+                {
+                    b.Navigation("Cards");
                 });
 #pragma warning restore 612, 618
         }
