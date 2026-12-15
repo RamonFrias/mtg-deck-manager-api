@@ -140,12 +140,14 @@ public class ScryfallCardCatalogTests
         Assert.Equal(ScryfallCardCatalog.MaxExactRetries, handler.Requests.Count(r => r.Request.Method == HttpMethod.Get));
         Assert.Equal("Lightning Bolt", lookup.Found["lightning bolt"].Name);
         Assert.Equal("Delver of Secrets // Insectile Aberration", lookup.Found["Delver of Secrets"].Name);
-        Assert.Equal(78, lookup.NotFound.Count);
+        Assert.Equal(ScryfallCardCatalog.MaxExactRetries, lookup.NotFound.Count);
+        Assert.Equal(78 - ScryfallCardCatalog.MaxExactRetries, lookup.Unchecked!.Count); // sem conferir, e fora do cache
 
-        // Na segunda vez, tudo vem do cache, inclusive os "não achei".
+        // Na segunda vez, os conferidos vêm do cache, inclusive os "não achei"; só os sem conferir vão de novo
+        // (1 lote no /cards/collection e de novo até 20 pelo nome exato).
         var antes = handler.Requests.Count;
         await catalog.FindByNamesAsync(nomes, Ct);
-        Assert.Equal(antes, handler.Requests.Count);
+        Assert.Equal(antes + 1 + ScryfallCardCatalog.MaxExactRetries, handler.Requests.Count);
     }
 
     [Fact]

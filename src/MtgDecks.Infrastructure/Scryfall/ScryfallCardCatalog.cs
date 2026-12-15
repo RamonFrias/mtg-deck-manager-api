@@ -138,10 +138,10 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
 
         // O /cards/collection só acha pelo nome completo; o Arena exporta só a frente das cartas de duas faces
         // ("Delver of Secrets"). O /cards/named?exact= acha pela face.
-        foreach (var (name, index) in retry.Select((n, i) => (n, i)))
+        // Acima do limite, o nome fica sem conferir (e fora do cache), em vez de virar "não existe".
+        foreach (var name in retry.Take(MaxExactRetries))
         {
-            var card = index < MaxExactRetries ? await GetNamedAsync("exact", name, cancellationToken) : null;
-            if (card is not null)
+            if (await GetNamedAsync("exact", name, cancellationToken) is { } card)
             {
                 Remember(name, card, found);
             }
@@ -152,7 +152,7 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
             }
         }
 
-        return new CardLookup(found, notFound);
+        return new CardLookup(found, notFound, [.. retry.Skip(MaxExactRetries)]);
     }
 
     public async Task<IReadOnlyDictionary<Guid, CardInfo>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)

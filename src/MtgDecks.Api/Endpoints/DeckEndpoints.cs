@@ -90,6 +90,7 @@ internal static class DeckEndpoints
 
         group.MapPost("/import", ImportAsync)
             .RequireAuthorization()
+            .WithMetadata(new RequestSizeLimitAttribute(2 * MaxBodyBytes)) // 20 000 caracteres de texto, com folga para UTF-8
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("ImportDeck")
             .WithSummary("Cria um deck a partir de uma lista no formato do MTG Arena.")
