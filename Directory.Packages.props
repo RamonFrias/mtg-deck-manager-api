@@ -15,6 +15,11 @@
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
   </ItemGroup>
 
+  <ItemGroup Label="Integrações">
+    <!-- Novas tentativas, timeout e circuit breaker no HttpClient da Scryfall. -->
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
+  </ItemGroup>
+
   <ItemGroup Label="API">
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageVersion Include="Scalar.AspNetCore" Version="3.4.3" />

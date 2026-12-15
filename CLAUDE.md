@@ -28,7 +28,7 @@ Regra de negócio sempre no Domain, nunca no endpoint nem nos clientes. Web e mo
 
 ## Regras do domínio já decididas
 
-- Cores: Branco, Azul, Preto, Vermelho, Verde (enum `[Flags]` `DeckColors`); nenhuma cor = incolor.
+- Cores: Branco, Azul, Preto, Vermelho, Verde (enum `[Flags]` `DeckColors`); nenhuma cor = incolor. **Calculadas pelas cartas** (ADR 0009): no Commander, a identidade do comandante; nos outros, as cores do deck principal.
 - Cada deck tem um formato com regras próprias, todas no ADR 0005 (tabela de formatos). Resumo:
   - formatos de 60 cartas têm **mínimo** de 60, sideboard até 15 e até 4 cópias;
   - Commander tem exatamente 100 cartas, é singleton e não tem sideboard;
@@ -36,9 +36,10 @@ Regra de negócio sempre no Domain, nunca no endpoint nem nos clientes. Web e mo
 - Terrenos básicos são ilimitados em todos os formatos, inclusive no Commander.
 - Bloqueiam o salvamento: passar de algum máximo (deck, sideboard, cópias, singleton).
 - Só avisam: ficar abaixo do mínimo (deck incompleto) e o que depende da Scryfall (legalidade, Pauper só comuns, identidade de cor no Commander).
-- Zonas: deck principal e sideboard.
+- Zonas: deck principal, sideboard e comandante (1 carta, conta nas 100 do Commander; ADR 0009).
 - Deck público ou privado; só o dono edita ou exclui.
-- Nome da carta com autocomplete da Scryfall, sempre via esta API (skill `scryfall`).
+- Nome da carta com autocomplete da Scryfall, sempre via esta API (skill `scryfall`). As cartas chegam pelo nome; a API completa os dados pela Scryfall e, se ela estiver fora do ar, salva assim mesmo com aviso.
+- Comunidade: lista dos decks públicos com filtros por formato, cor, nome do deck e dono (ADR 0009).
 - Conta (ADR 0007 e 0008): nome de usuário até 50 caracteres, qualquer caractere visível (invisíveis e de controle recusados, exceto os que formam emojis), sem espaços nas pontas e sem diferenciar maiúsculas (acentos diferenciam); e-mail obrigatório e único; senha com 8 ou mais caracteres, maiúscula, minúscula, número e caractere especial; 5 erros bloqueiam por 5 minutos. As regras ficam em `AccountRules` (Domain); o Identity as usa pelos validadores da Infrastructure.
 
 ## Comandos
@@ -55,6 +56,7 @@ Gotchas:
 - `dotnet test` usa o Microsoft.Testing.Platform: passe `--solution`/`--project` e não use `--nologo`.
 - Connection string só via `dotnet user-secrets` (chave `ConnectionStrings:MtgDecks`). O MySQL local roda na 3306; o do docker-compose, na 3307.
 - Os testes de integração usam MySQL 8.4 no Testcontainers (`MySqlFixture`, compartilhado pela assembly): precisam do Docker. Use nomes únicos por teste, porque o banco é um só.
+- Nos testes, o `ICardCatalog` é o `FakeCardCatalog` (cartas em memória; um nome com `scryfall-fora` simula a Scryfall fora do ar). O cliente de verdade é testado com as respostas gravadas em `tests/MtgDecks.Api.Tests/Fixtures/scryfall/`.
 - O provider da Oracle ignora o `UseCollation` do EF na hora de gerar o SQL: use `ForMySQLHasCollation`. A collation padrão do MySQL 8 ignora acentos e maiúsculas; confira a migration com `migrations script`.
 - `migrations add`/`remove` não precisam de banco, mas precisam de connection string: sem user-secrets, passe uma fictícia sem senha pela variável `ConnectionStrings__MtgDecks`; o `remove` tenta conectar se não tiver `--force`.
 - A API roda em http://localhost:5080; o web em dev (porta 5173) repassa `/api` para ela.
