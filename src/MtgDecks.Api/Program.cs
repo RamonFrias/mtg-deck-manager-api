@@ -12,6 +12,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<CardCatalogUnavailableHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddAuthRateLimiting(builder.Configuration);
+builder.Services.AddCardRateLimiting(builder.Configuration);
 
 if (builder.Environment.IsDevelopment())
 {

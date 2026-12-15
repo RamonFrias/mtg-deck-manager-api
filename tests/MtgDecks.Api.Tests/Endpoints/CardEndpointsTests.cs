@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MtgDecks.Api.Tests.Endpoints;
@@ -17,6 +18,23 @@ public class CardEndpointsTests(MySqlFixture db)
         var response = await client.PostAsJsonAsync("/api/auth/register", new { userName = nome, email = $"{nome}@exemplo.com", password = "Senha#123" }, Ct);
         response.EnsureSuccessStatusCode();
         return client;
+    }
+
+    [Fact]
+    public async Task Passar_do_limite_por_usuario_responde_429()
+    {
+        var factory = db.Factory.WithWebHostBuilder(b => b.UseSetting("RateLimiting:CardsPermitLimit", "3"));
+        var client = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var nome = $"limite-{Guid.NewGuid():N}"[..20];
+        (await client.PostAsJsonAsync("/api/auth/register", new { userName = nome, email = $"{nome}@exemplo.com", password = "Senha#123" }, Ct)).EnsureSuccessStatusCode();
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/cards/autocomplete?q=bolt{i}", Ct)).StatusCode);
+        }
+        var bloqueada = await client.GetAsync("/api/cards/autocomplete?q=bolt", Ct);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, bloqueada.StatusCode);
     }
 
     [Fact]

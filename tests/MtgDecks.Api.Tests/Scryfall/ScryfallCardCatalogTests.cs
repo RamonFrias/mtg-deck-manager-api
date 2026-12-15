@@ -189,6 +189,38 @@ public class ScryfallCardCatalogTests
     }
 
     [Fact]
+    public async Task Resposta_fora_do_formato_vira_CardCatalogUnavailableException()
+    {
+        var (catalog, _) = Criar((_, _) => FakeScryfallHandler.Json("<html>manutenção</html>"));
+
+        await Assert.ThrowsAsync<CardCatalogUnavailableException>(() => catalog.AutocompleteAsync("bolt", Ct));
+    }
+
+    [Fact]
+    public async Task Id_que_a_Scryfall_nao_devolve_fica_no_cache_como_ausente()
+    {
+        var (catalog, handler) = Criar((_, _) => FakeScryfallHandler.Json("""{"data":[],"not_found":[]}"""));
+        var id = Guid.NewGuid();
+
+        Assert.Empty(await catalog.GetByIdsAsync([id], Ct));
+        Assert.Empty(await catalog.GetByIdsAsync([id], Ct));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public void Fila_do_limite_de_taxa_tem_teto_e_recusa_o_excesso()
+    {
+        var gate = new ScryfallRateGate(TimeProvider.System);
+        var dentroDoTeto = (int)(ScryfallRateGate.MaxWait / ScryfallRateGate.MinimumInterval) + 1;
+
+        var esperas = Enumerable.Range(0, dentroDoTeto).Select(_ => gate.WaitTurnAsync(CancellationToken.None)).ToList();
+
+        // Recusa na hora (lança antes de devolver a Task), sem reservar horário.
+        Assert.Throws<CardCatalogUnavailableException>(() => { _ = gate.WaitTurnAsync(CancellationToken.None); });
+        Assert.Equal(dentroDoTeto, esperas.Count);
+    }
+
+    [Fact]
     public async Task Limite_de_taxa_espaca_as_chamadas_em_100_ms()
     {
         var gate = new ScryfallRateGate(TimeProvider.System);

@@ -55,6 +55,7 @@ public sealed class DatabaseApiFactory(string connectionString) : WebApplication
         builder.UseSetting("ConnectionStrings:MtgDecks", connectionString);
         // Todos os testes saem do mesmo "IP"; o limite de requisições tem teste próprio.
         builder.UseSetting("RateLimiting:AuthPermitLimit", "100000");
+        builder.UseSetting("RateLimiting:CardsPermitLimit", "100000");
         // Nunca chamar a Scryfall de verdade nos testes.
         builder.ConfigureTestServices(services =>
         {

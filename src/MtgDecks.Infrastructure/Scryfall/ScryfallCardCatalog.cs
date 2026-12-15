@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using MtgDecks.Application.Cards;
@@ -35,6 +36,9 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
 
     private static readonly TimeSpan s_ttl = TimeSpan.FromHours(12);
 
+    /// <summary>Carta que sumiu da Scryfall: lembra por pouco tempo, para um deck público não refazer a chamada a cada visita.</summary>
+    private static readonly TimeSpan s_missingTtl = TimeSpan.FromHours(1);
+
     /// <summary>Guarda também o "não achei", para o mesmo nome errado não ir à Scryfall toda vez.</summary>
     private sealed record CachedCard(CardInfo? Card);
 
@@ -55,7 +59,7 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
         using var response = await SendAsync(
             ct => http.GetAsync($"cards/autocomplete?q={Uri.EscapeDataString(q)}", ct), cancellationToken);
         EnsureSuccess(response);
-        var list = await response.Content.ReadFromJsonAsync<ScryfallList<string>>(cancellationToken);
+        var list = await ReadAsync<ScryfallList<string>>(response, cancellationToken);
         IReadOnlyList<string> names = [.. (list?.Data ?? []).Take(20)];
 
         Store(key, names);
@@ -82,7 +86,7 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
         Store(key, new CachedCard(card));
         if (card is not null)
         {
-            Store(IdKey(card.ScryfallId), card);
+            Store(IdKey(card.ScryfallId), new CachedCard(card));
         }
         return card;
     }
@@ -126,7 +130,7 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
                 else
                 {
                     found[name] = card;
-                    Store(IdKey(card.ScryfallId), card);
+                    Store(IdKey(card.ScryfallId), new CachedCard(card));
                 }
             }
         }
@@ -140,9 +144,12 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
         var missing = new List<Guid>();
         foreach (var id in ids.Distinct())
         {
-            if (cache.Cache.TryGetValue(IdKey(id), out CardInfo? card) && card is not null)
+            if (cache.Cache.TryGetValue(IdKey(id), out CachedCard? cached) && cached is not null)
             {
-                result[id] = card;
+                if (cached.Card is not null)
+                {
+                    result[id] = cached.Card;
+                }
             }
             else
             {
@@ -152,10 +159,15 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
 
         foreach (var batch in missing.Chunk(CollectionBatchSize))
         {
-            foreach (var card in await PostCollectionAsync([.. batch.Select(id => (object)new { id })], cancellationToken))
+            var cards = await PostCollectionAsync([.. batch.Select(id => (object)new { id })], cancellationToken);
+            foreach (var card in cards)
             {
                 result[card.ScryfallId] = card;
-                Store(IdKey(card.ScryfallId), card);
+                Store(IdKey(card.ScryfallId), new CachedCard(card));
+            }
+            foreach (var id in batch.Where(id => !result.ContainsKey(id)))
+            {
+                Store(IdKey(id), new CachedCard(null), s_missingTtl);
             }
         }
 
@@ -171,7 +183,7 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
             return null; // não existe ou, no fuzzy, o nome é ambíguo
         }
         EnsureSuccess(response);
-        var card = await response.Content.ReadFromJsonAsync<ScryfallCard>(cancellationToken);
+        var card = await ReadAsync<ScryfallCard>(response, cancellationToken);
         return card is null ? null : ToCardInfo(card);
     }
 
@@ -180,7 +192,7 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
         using var response = await SendAsync(
             ct => http.PostAsJsonAsync("cards/collection", new ScryfallCollectionRequest(identifiers), ct), cancellationToken);
         EnsureSuccess(response);
-        var body = await response.Content.ReadFromJsonAsync<ScryfallCollectionResponse>(cancellationToken);
+        var body = await ReadAsync<ScryfallCollectionResponse>(response, cancellationToken);
         return [.. (body?.Data ?? []).Select(ToCardInfo)];
     }
 
@@ -199,6 +211,20 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
         }
     }
 
+    /// <summary>Corpo cortado ou fora do formato esperado também vira 503, não 500.</summary>
+    private async Task<T?> ReadAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
+        }
+        catch (Exception ex) when (ex is JsonException or HttpRequestException or IOException or NotSupportedException)
+        {
+            LogUnavailable(ex);
+            throw new CardCatalogUnavailableException("A Scryfall respondeu num formato inesperado. Tente de novo em instantes.", ex);
+        }
+    }
+
     private void EnsureSuccess(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode)
@@ -208,8 +234,8 @@ public sealed partial class ScryfallCardCatalog(HttpClient http, ScryfallCache c
         }
     }
 
-    private void Store<T>(string key, T value) =>
-        cache.Cache.Set(key, value, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = s_ttl });
+    private void Store<T>(string key, T value, TimeSpan? ttl = null) =>
+        cache.Cache.Set(key, value, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = ttl ?? s_ttl });
 
     private static string NameKey(string name) => "name:" + name.ToLowerInvariant();
 

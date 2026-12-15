@@ -1,4 +1,7 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.RateLimiting;
 using MtgDecks.Application.Cards;
 using MtgDecks.Domain.Cards;
 using MtgDecks.Domain.Decks;
@@ -9,6 +12,8 @@ namespace MtgDecks.Api.Endpoints;
 internal static class CardEndpoints
 {
     public const int MaxQueryLength = 150;
+
+    public const string RateLimitPolicy = "cards";
 
     public sealed record CardResponse(
         Guid ScryfallId,
@@ -25,7 +30,11 @@ internal static class CardEndpoints
 
     public static IEndpointRouteBuilder MapCardEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/cards").WithTags("Cartas").RequireAuthorization();
+        var group = app.MapGroup("/api/cards")
+            .WithTags("Cartas")
+            .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicy)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/autocomplete", AutocompleteAsync)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
@@ -39,6 +48,25 @@ internal static class CardEndpoints
             .WithSummary("Dados de uma carta pelo nome (exato ou o mais parecido).");
 
         return app;
+    }
+
+    /// <summary>
+    /// Limite por usuário nas rotas de cartas (padrão: 120 por minuto, folgado para o autocomplete com debounce).
+    /// Protege a cota da Scryfall, que é uma só para a API inteira.
+    /// </summary>
+    public static IServiceCollection AddCardRateLimiting(this IServiceCollection services, IConfiguration configuration)
+    {
+        var permitLimit = configuration.GetValue("RateLimiting:CardsPermitLimit", 120);
+        return services.Configure<RateLimiterOptions>(options => options.AddPolicy(RateLimitPolicy, context =>
+            RateLimitPartition.GetSlidingWindowLimiter(
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "desconhecido",
+                _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = TimeSpan.FromMinutes(1),
+                    SegmentsPerWindow = 6,
+                    QueueLimit = 0,
+                })));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<string>>, ValidationProblem>> AutocompleteAsync(
