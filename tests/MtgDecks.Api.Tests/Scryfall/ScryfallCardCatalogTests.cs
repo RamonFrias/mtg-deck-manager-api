@@ -111,8 +111,12 @@ public class ScryfallCardCatalogTests
     {
         var bolt = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "scryfall", "lightning-bolt.json"));
         var delver = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "scryfall", "delver-of-secrets.json"));
-        var (catalog, handler) = Criar((_, body) =>
+        var (catalog, handler) = Criar((request, body) =>
         {
+            if (request.Method == HttpMethod.Get)
+            {
+                return FakeScryfallHandler.Fixture("not-found.json", HttpStatusCode.NotFound);
+            }
             var nomes = JsonDocument.Parse(body!).RootElement.GetProperty("identifiers").EnumerateArray()
                 .Select(i => i.GetProperty("name").GetString()!).ToList();
             var data = new List<string>();
@@ -131,15 +135,31 @@ public class ScryfallCardCatalogTests
 
         var lookup = await catalog.FindByNamesAsync(nomes, Ct);
 
-        Assert.Equal(2, handler.Requests.Count);
-        Assert.All(handler.Requests, r => Assert.Equal(HttpMethod.Post, r.Request.Method));
+        // 2 lotes no /cards/collection e 20 tentativas pelo nome exato (o máximo) para os não encontrados.
+        Assert.Equal(2, handler.Requests.Count(r => r.Request.Method == HttpMethod.Post));
+        Assert.Equal(ScryfallCardCatalog.MaxExactRetries, handler.Requests.Count(r => r.Request.Method == HttpMethod.Get));
         Assert.Equal("Lightning Bolt", lookup.Found["lightning bolt"].Name);
         Assert.Equal("Delver of Secrets // Insectile Aberration", lookup.Found["Delver of Secrets"].Name);
         Assert.Equal(78, lookup.NotFound.Count);
 
         // Na segunda vez, tudo vem do cache, inclusive os "não achei".
+        var antes = handler.Requests.Count;
         await catalog.FindByNamesAsync(nomes, Ct);
-        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(antes, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Nome_so_da_frente_que_o_lote_nao_acha_e_buscado_pelo_nome_exato()
+    {
+        var (catalog, handler) = Criar((request, _) => request.Method == HttpMethod.Post
+            ? FakeScryfallHandler.Json("""{"data":[],"not_found":[{"name":"Delver of Secrets"}]}""")
+            : FakeScryfallHandler.Fixture("delver-of-secrets.json"));
+
+        var lookup = await catalog.FindByNamesAsync(["Delver of Secrets"], Ct);
+
+        Assert.Equal("Delver of Secrets // Insectile Aberration", lookup.Found["Delver of Secrets"].Name);
+        Assert.Empty(lookup.NotFound);
+        Assert.Equal("?exact=Delver%20of%20Secrets", handler.Requests[^1].Request.RequestUri!.Query);
     }
 
     [Fact]
