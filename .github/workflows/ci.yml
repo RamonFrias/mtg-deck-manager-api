@@ -34,6 +34,26 @@ jobs:
       - name: Testes
         run: dotnet test --solution MtgDecks.slnx --no-build --configuration Release
 
+  # Só garante que as imagens do deploy (ADR 0011) continuam buildando. Nada é publicado em registry.
+  docker:
+    name: Imagens Docker (build, sem push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Imagem da API
+        run: docker build --target api -t mtgdecks-api:ci .
+
+      - name: Imagem das migrations
+        run: docker build --target migracoes -t mtgdecks-migracoes:ci .
+
+      - name: Compose de produção válido
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.prod.yml --profile migracoes config --quiet
+
   hooks:
     name: Hooks do Claude Code
     runs-on: ubuntu-latest
