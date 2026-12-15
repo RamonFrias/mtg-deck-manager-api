@@ -55,6 +55,7 @@ Gotchas:
 - `dotnet test` usa o Microsoft.Testing.Platform: passe `--solution`/`--project` e não use `--nologo`.
 - Connection string só via `dotnet user-secrets` (chave `ConnectionStrings:MtgDecks`). O MySQL local roda na 3306; o do docker-compose, na 3307.
 - Os testes de integração usam MySQL 8.4 no Testcontainers (`MySqlFixture`, compartilhado pela assembly): precisam do Docker. Use nomes únicos por teste, porque o banco é um só.
+- Nos testes, o `ICardCatalog` é o `FakeCardCatalog` (cartas em memória; um nome com `scryfall-fora` simula a Scryfall fora do ar). O cliente de verdade é testado com as respostas gravadas em `tests/MtgDecks.Api.Tests/Fixtures/scryfall/`.
 - O provider da Oracle ignora o `UseCollation` do EF na hora de gerar o SQL: use `ForMySQLHasCollation`. A collation padrão do MySQL 8 ignora acentos e maiúsculas; confira a migration com `migrations script`.
 - `migrations add`/`remove` não precisam de banco, mas precisam de connection string: sem user-secrets, passe uma fictícia sem senha pela variável `ConnectionStrings__MtgDecks`; o `remove` tenta conectar se não tiver `--force`.
 - A API roda em http://localhost:5080; o web em dev (porta 5173) repassa `/api` para ela.

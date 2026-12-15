@@ -1,0 +1,15 @@
+{
+  "object": "card",
+  "id": "e3285e6b-3e79-4d7c-bf96-d920f973b80d",
+  "name": "Lightning Bolt",
+  "layout": "normal",
+  "image_uris": { "small": "https://cards.scryfall.io/small/front/e/3/e3285e6b.jpg", "normal": "https://cards.scryfall.io/normal/front/e/3/e3285e6b.jpg" },
+  "mana_cost": "{R}",
+  "cmc": 1.0,
+  "type_line": "Instant",
+  "oracle_text": "Lightning Bolt deals 3 damage to any target.",
+  "colors": ["R"],
+  "color_identity": ["R"],
+  "legalities": { "standard": "not_legal", "modern": "legal", "legacy": "legal", "vintage": "legal", "pauper": "legal", "commander": "legal" },
+  "rarity": "common"
+}

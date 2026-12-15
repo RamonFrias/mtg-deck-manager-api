@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
+using MtgDecks.Api;
 using MtgDecks.Api.Endpoints;
 using MtgDecks.Infrastructure;
 using Scalar.AspNetCore;
@@ -8,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<CardCatalogUnavailableHandler>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddAuthRateLimiting(builder.Configuration);
 
@@ -36,6 +38,7 @@ app.UseRateLimiter();
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
+app.MapCardEndpoints();
 
 app.Run();
 
