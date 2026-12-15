@@ -62,7 +62,7 @@ public sealed class EmailSettings
             Mode = mode,
             From = from,
             PickupDirectory = pickup,
-            Smtp = mode == EmailMode.Smtp ? SmtpSettings.FromConfiguration(section.GetSection("Smtp")) : null,
+            Smtp = mode == EmailMode.Smtp ? SmtpSettings.FromConfiguration(section.GetSection("Smtp"), isLocal) : null,
             LogCodes = mode == EmailMode.Arquivo && environment.IsDevelopment(),
         };
     }
@@ -99,24 +99,41 @@ public sealed class EmailSettings
         new($"{message} (passo a passo na seção \"E-mail\" do README).");
 }
 
+/// <summary>Como a conexão SMTP é protegida.</summary>
+public enum SmtpSecurity
+{
+    /// <summary>Exige STARTTLS (porta 587, o padrão): sem a oferta do servidor, a conexão falha em vez de seguir sem TLS.</summary>
+    StartTls,
+
+    /// <summary>TLS direto desde a conexão (porta 465).</summary>
+    Tls,
+
+    /// <summary>Sem TLS: só em Development e Testing, para um servidor de teste local (ex.: Mailpit).</summary>
+    None,
+}
+
 /// <summary>Servidor SMTP (seção <c>Email:Smtp</c>).</summary>
 public sealed class SmtpSettings
 {
+    public const int ImplicitTlsPort = 465;
+
     public required string Host { get; init; }
 
     public required int Port { get; init; }
 
     /// <summary>
-    /// true (padrão): exige STARTTLS, o normal na porta 587. false: o MailKit escolhe (TLS direto na porta 465 ou
-    /// STARTTLS quando o servidor oferece), útil para um servidor de teste local sem TLS.
+    /// <c>Email:Smtp:UseStartTls</c>. true (padrão): exige STARTTLS. false: TLS direto na porta 465; em outra porta,
+    /// sem TLS, o que só é aceito em Development e Testing (fora deles, a senha poderia trafegar em texto puro).
     /// </summary>
     public required bool UseStartTls { get; init; }
+
+    public required SmtpSecurity Security { get; init; }
 
     public string? UserName { get; init; }
 
     public string? Password { get; init; }
 
-    internal static SmtpSettings FromConfiguration(IConfigurationSection section)
+    internal static SmtpSettings FromConfiguration(IConfigurationSection section, bool isLocal)
     {
         var host = section["Host"];
         if (string.IsNullOrWhiteSpace(host))
@@ -137,6 +154,12 @@ public sealed class SmtpSettings
             throw EmailSettings.Missing($"Email:Smtp:UseStartTls tem o valor '{startTlsText}'; use true ou false");
         }
 
+        var security = useStartTls ? SmtpSecurity.StartTls
+            : port == ImplicitTlsPort ? SmtpSecurity.Tls
+            : isLocal ? SmtpSecurity.None
+            : throw EmailSettings.Missing(
+                $"Email:Smtp:UseStartTls=false na porta {port} enviaria sem TLS; fora de Development use a porta {ImplicitTlsPort} (TLS direto) ou UseStartTls=true");
+
         var userName = section["UserName"] is { } user && !string.IsNullOrWhiteSpace(user) ? user.Trim() : null;
         var password = section["Password"] is { Length: > 0 } secret ? secret : null;
         if (userName is not null && password is null)
@@ -149,6 +172,7 @@ public sealed class SmtpSettings
             Host = host.Trim(),
             Port = port,
             UseStartTls = useStartTls,
+            Security = security,
             UserName = userName,
             Password = password,
         };

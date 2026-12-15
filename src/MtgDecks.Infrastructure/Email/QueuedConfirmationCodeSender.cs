@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using MailKit.Net.Smtp;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MtgDecks.Application.Users;
@@ -41,8 +42,9 @@ internal sealed partial class QueuedConfirmationCodeSender(ConfirmationEmailQueu
 }
 
 /// <summary>
-/// Envia, em segundo plano e um por vez, os códigos da fila. Falha de envio fica no log (sem o código nem o e-mail) e
-/// não derruba o serviço; a pessoa pede outro código. O que estiver na fila quando a API parar se perde.
+/// Envia, em segundo plano e um por vez, os códigos da fila. Falha de envio fica no log, sem o código (da recusa do
+/// SMTP, só os códigos de status: a mensagem do servidor costuma repetir o endereço), e não derruba o serviço; a
+/// pessoa pede outro código. O que estiver na fila quando a API parar se perde.
 /// </summary>
 internal sealed partial class ConfirmationEmailWorker(
     ConfirmationEmailQueue queue,
@@ -75,6 +77,11 @@ internal sealed partial class ConfirmationEmailWorker(
             }
             await transport.SendAsync(ConfirmationEmail.Build(settings.From, message), cancellationToken);
         }
+        catch (SmtpCommandException ex)
+        {
+            // A mensagem da recusa vem do servidor e costuma repetir o endereço ("550 <fulano@...> ..."): só os códigos.
+            LogSmtpRejected(message.UserName, ex.ErrorCode.ToString(), (int)ex.StatusCode);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogSendFailed(ex, message.UserName);
@@ -83,6 +90,9 @@ internal sealed partial class ConfirmationEmailWorker(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "[só em Development] Código de confirmação de {UserName}: {Code} (o .eml fica em {PickupDirectory}).")]
     private partial void LogCode(string userName, string code, string pickupDirectory);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "O servidor SMTP recusou o código de confirmação de {UserName}: {ErrorCode}, status {StatusCode}.")]
+    private partial void LogSmtpRejected(string userName, string errorCode, int statusCode);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Não foi possível enviar o código de confirmação de {UserName}.")]
     private partial void LogSendFailed(Exception exception, string userName);

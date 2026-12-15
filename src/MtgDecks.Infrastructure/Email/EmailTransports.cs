@@ -40,7 +40,12 @@ internal sealed class SmtpTransport(EmailSettings settings) : IEmailTransport
         await client.ConnectAsync(
             smtp.Host,
             smtp.Port,
-            smtp.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto,
+            smtp.Security switch
+            {
+                SmtpSecurity.StartTls => SecureSocketOptions.StartTls,
+                SmtpSecurity.Tls => SecureSocketOptions.SslOnConnect,
+                _ => SecureSocketOptions.None,
+            },
             cancellationToken);
         if (smtp.UserName is not null)
         {

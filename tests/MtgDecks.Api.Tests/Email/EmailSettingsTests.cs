@@ -67,6 +67,7 @@ public class EmailSettingsTests
         Assert.Equal("smtp.exemplo.com", settings.Smtp!.Host);
         Assert.Equal(587, settings.Smtp.Port);
         Assert.True(settings.Smtp.UseStartTls);
+        Assert.Equal(SmtpSecurity.StartTls, settings.Smtp.Security);
         Assert.Null(settings.Smtp.UserName);
         Assert.False(settings.LogCodes);
     }
@@ -79,8 +80,25 @@ public class EmailSettingsTests
 
         Assert.Equal(465, settings.Smtp!.Port);
         Assert.False(settings.Smtp.UseStartTls);
+        Assert.Equal(SmtpSecurity.Tls, settings.Smtp.Security);
         Assert.Equal("usuario", settings.Smtp.UserName);
         Assert.Equal("senha-ficticia", settings.Smtp.Password);
+    }
+
+    [Fact]
+    public void Smtp_sem_TLS_fora_da_porta_465_nao_sobe_fora_de_Development()
+    {
+        var erro = Assert.Throws<InvalidOperationException>(() => Ler(Environments.Production, [.. s_smtpCompleto, ("Email:Smtp:UseStartTls", "false")]));
+
+        Assert.Contains("sem TLS", erro.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Smtp_sem_TLS_e_aceito_em_Development_para_servidor_de_teste()
+    {
+        var settings = Ler(Environments.Development, ("Email:Mode", "Smtp"), ("Email:Smtp:Host", "localhost"), ("Email:Smtp:Port", "1025"), ("Email:Smtp:UseStartTls", "false"));
+
+        Assert.Equal(SmtpSecurity.None, settings.Smtp!.Security);
     }
 
     [Theory]
