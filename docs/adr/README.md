@@ -12,3 +12,4 @@ Cada decisão importante vira um arquivo curto: contexto, decisão, alternativas
 | [0006](0006-repositorios-separados.md) | API e web em repositórios separados | Aceito |
 | [0007](0007-regras-de-conta.md) | Regras de conta: nome de usuário, senha, e-mail e bloqueio | Aceito (nome complementado pelo 0008) |
 | [0008](0008-nome-sem-caracteres-invisiveis.md) | Nome de usuário sem caracteres invisíveis | Aceito |
+| [0011](0011-deploy-com-proxy-reverso.md) | Deploy com Docker Compose e Caddy como proxy reverso | Aceito |
