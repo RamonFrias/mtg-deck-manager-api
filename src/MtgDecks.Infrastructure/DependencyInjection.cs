@@ -10,6 +10,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using MtgDecks.Infrastructure.Identity;
 using MtgDecks.Infrastructure.Persistence;
+using MtgDecks.Infrastructure.Scryfall;
 
 namespace MtgDecks.Infrastructure;
 

@@ -1,8 +1,11 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using MtgDecks.Application.Cards;
 using MtgDecks.Api.Tests;
 using MtgDecks.Infrastructure.Persistence;
 using Testcontainers.MySql;
@@ -57,5 +60,12 @@ public sealed class DatabaseApiFactory(string connectionString) : WebApplication
         builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(SigningKey));
         // Todos os testes saem do mesmo "IP"; o limite de requisições tem teste próprio.
         builder.UseSetting("RateLimiting:AuthPermitLimit", "100000");
+        builder.UseSetting("RateLimiting:CardsPermitLimit", "100000");
+        // Nunca chamar a Scryfall de verdade nos testes.
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<ICardCatalog>();
+            services.AddSingleton<ICardCatalog, FakeCardCatalog>();
+        });
     }
 }

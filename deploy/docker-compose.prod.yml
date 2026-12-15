@@ -1,0 +1,122 @@
+# Produção numa VPS com Docker (ADR 0011). Passo a passo na seção "Deploy" do README.
+#
+#   cd deploy
+#   cp .env.example .env    # e troque os valores (o .env não vai para o Git)
+#   docker compose -f docker-compose.prod.yml --profile migracoes build
+#   docker compose -f docker-compose.prod.yml run --rm migracoes
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Só o Caddy publica portas (80 e 443). MySQL, API e web ficam em redes internas, sem porta exposta.
+
+name: mtgdecks
+
+x-logs: &logs
+  # Sem limite, os logs do Docker enchem o disco da VPS.
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina no .env}
+      MYSQL_DATABASE: mtgdecks
+      MYSQL_USER: mtgdecks
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?defina no .env}
+    volumes:
+      - mysql-dados:/var/lib/mysql
+    networks: [dados]
+    healthcheck:
+      # Por TCP (127.0.0.1), não pelo socket: no primeiro start o MySQL sobe um servidor temporário só no socket
+      # para criar o banco, e as migrations conectariam antes do servidor definitivo.
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1']
+      start_period: 30s
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    <<: *logs
+
+  # Aplica as migrations pendentes e termina. Roda só quando chamado (perfil "migracoes"):
+  #   docker compose -f docker-compose.prod.yml run --rm migracoes
+  migracoes:
+    profiles: [migracoes]
+    build:
+      context: ..
+      target: migracoes
+    image: mtgdecks-migracoes:${VERSAO:-local}
+    environment:
+      ConnectionStrings__MtgDecks: Server=mysql;Port=3306;Database=mtgdecks;User=mtgdecks;Password=${MYSQL_PASSWORD:?defina no .env}
+    networks: [dados]
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ..
+      target: api
+    image: mtgdecks-api:${VERSAO:-local}
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__MtgDecks: Server=mysql;Port=3306;Database=mtgdecks;User=mtgdecks;Password=${MYSQL_PASSWORD:?defina no .env}
+      # Só aceita requisições para o domínio do app.
+      AllowedHosts: ${DOMINIO:?defina no .env}
+      # X-Forwarded-For e X-Forwarded-Proto só valem vindo da rede do proxy, onde só estão o Caddy e a API.
+      ForwardedHeaders__KnownNetworks__0: ${REDE_PROXY:-172.30.10.0/24}
+    volumes:
+      # Chaves do cookie de sessão: sem o volume, toda nova versão desloga todo mundo.
+      - api-chaves:/var/lib/mtgdecks/chaves
+    networks: [proxy, dados]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    <<: *logs
+
+  web:
+    build:
+      # O repositório web clonado ao lado deste (veja o README). Também aceita uma URL do Git,
+      # ex.: https://github.com/RamonFrias/mtg-deck-manager-web.git#main
+      context: ${WEB_CONTEXTO:-../../mtg-deck-manager-web}
+    image: mtgdecks-web:${VERSAO:-local}
+    restart: unless-stopped
+    networks: [estaticos]
+    <<: *logs
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - '${PORTA_HTTP:-80}:80'
+      - '${PORTA_HTTPS:-443}:443'
+      - '${PORTA_HTTPS:-443}:443/udp' # HTTP/3
+    environment:
+      DOMINIO: ${DOMINIO:?defina no .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-dados:/data # certificados: guarde, senão o Let's Encrypt é chamado de novo a cada subida
+      - caddy-config:/config
+    networks: [proxy, estaticos]
+    depends_on: [api, web]
+    <<: *logs
+
+networks:
+  # Caddy ↔ API. A sub-rede é fixa porque a API confia no X-Forwarded-For só vindo dela.
+  proxy:
+    ipam:
+      config:
+        - subnet: ${REDE_PROXY:-172.30.10.0/24}
+  # Caddy ↔ web.
+  estaticos:
+  # API ↔ MySQL. Sem saída para a internet.
+  dados:
+    internal: true
+
+volumes:
+  mysql-dados:
+  api-chaves:
+  caddy-dados:
+  caddy-config:

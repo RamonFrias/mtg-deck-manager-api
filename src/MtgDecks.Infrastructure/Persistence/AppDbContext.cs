@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using MtgDecks.Domain.Decks;
 using MtgDecks.Infrastructure.Identity;
 
 namespace MtgDecks.Infrastructure.Persistence;

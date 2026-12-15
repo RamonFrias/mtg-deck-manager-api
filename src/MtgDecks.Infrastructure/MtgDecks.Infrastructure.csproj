@@ -1,5 +1,5 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-  <!-- Detalhes técnicos: EF Core + MySQL, Identity, cliente da Scryfall (PR futuro). -->
+  <!-- Detalhes técnicos: EF Core + MySQL, Identity, cliente da Scryfall. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
@@ -10,5 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MtgDecks.Application\MtgDecks.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MtgDecks.Api.Tests" />
   </ItemGroup>
 </Project>
