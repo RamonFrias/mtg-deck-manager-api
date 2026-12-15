@@ -27,6 +27,8 @@ internal static class DeckEndpoints
             new(Name, Description, Format, IsPublic, Cards?.Select(c => new DeckCardInput(c.Name, c.Quantity, c.Zone)).ToList());
     }
 
+    public sealed record ImportDeckRequest(string? Name, DeckFormat? Format, bool IsPublic = false, string? Text = null);
+
     public sealed record OwnerResponse(Guid Id, string UserName);
 
     public sealed record DeckCountsResponse(int Main, int Sideboard, int Commander);
@@ -86,6 +88,19 @@ internal static class DeckEndpoints
             .WithSummary("Cria um deck. As cartas vão pelo nome; a API completa os dados pela Scryfall.")
             .WithDescription("Passar de um máximo do formato responde 422 com ruleErrors e warnings. Ficar abaixo do mínimo e o que depende da Scryfall voltam em warnings, e o deck salva.");
 
+        group.MapPost("/import", ImportAsync)
+            .RequireAuthorization()
+            .WithMetadata(new RequestSizeLimitAttribute(2 * MaxBodyBytes)) // 20 000 caracteres de texto, com folga para UTF-8
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("ImportDeck")
+            .WithSummary("Cria um deck a partir de uma lista no formato do MTG Arena.")
+            .WithDescription("Seções Commander, Deck e Sideboard (ou linha em branco antes do sideboard). Coleção e número da impressão são ignorados. Sem nome, usa o \"Name\" da seção About ou \"Deck importado\".");
+
+        group.MapGet("/{id:guid}/export", ExportAsync)
+            .Produces<string>(StatusCodes.Status200OK, "text/plain")
+            .WithName("ExportDeck")
+            .WithSummary("Lista do deck no formato do MTG Arena, em texto. Mesma visibilidade do GET do deck.");
+
         group.MapGet("/{id:guid}", GetAsync)
             .WithName("GetDeck")
             .WithSummary("Mostra um deck. Público para qualquer um; privado só para o dono (para os outros, 404).");
@@ -128,6 +143,26 @@ internal static class DeckEndpoints
             DeckResult.Invalid invalid => ToValidationProblem(invalid),
             var other => ToProblem(other),
         };
+    }
+
+    private static async Task<Results<Created<DeckResponse>, ValidationProblem, ProblemHttpResult>> ImportAsync(
+        ImportDeckRequest request, ClaimsPrincipal user, ImportDeck useCase, CancellationToken cancellationToken)
+    {
+        var userId = RequiredUserId(user);
+        var input = new ImportDeckInput(request.Name, request.Format, request.IsPublic, request.Text);
+        return await useCase.ExecuteAsync(userId, input, cancellationToken) switch
+        {
+            DeckResult.Success s => TypedResults.Created($"/api/decks/{s.View.Deck.Id}", ToResponse(s.View, userId)),
+            DeckResult.Invalid invalid => ToValidationProblem(invalid),
+            var other => ToProblem(other),
+        };
+    }
+
+    private static async Task<Results<ContentHttpResult, NotFound>> ExportAsync(
+        Guid id, ClaimsPrincipal user, ExportDeck useCase, CancellationToken cancellationToken)
+    {
+        var export = await useCase.ExecuteAsync(UserId(user), id, cancellationToken);
+        return export is { } e ? TypedResults.Text(e.Text, "text/plain; charset=utf-8") : TypedResults.NotFound();
     }
 
     private static async Task<Results<Ok<DeckResponse>, NotFound>> GetAsync(

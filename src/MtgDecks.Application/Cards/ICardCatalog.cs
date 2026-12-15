@@ -21,8 +21,13 @@ public interface ICardCatalog
     Task<IReadOnlyDictionary<Guid, CardInfo>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }
 
-/// <summary>Resultado de uma busca por nomes. As chaves de <see cref="Found"/> são os nomes pedidos, sem diferenciar maiúsculas.</summary>
-public sealed record CardLookup(IReadOnlyDictionary<string, CardInfo> Found, IReadOnlyList<string> NotFound);
+/// <summary>
+/// Resultado de uma busca por nomes. As chaves de <see cref="Found"/> são os nomes pedidos, sem diferenciar maiúsculas.
+/// <see cref="Unchecked"/>: nomes que ficaram sem conferir para não estourar o limite de chamadas à Scryfall; quem usa
+/// trata como "não conferida", não como "não existe".
+/// </summary>
+public sealed record CardLookup(
+    IReadOnlyDictionary<string, CardInfo> Found, IReadOnlyList<string> NotFound, IReadOnlyList<string>? Unchecked = null);
 
 /// <summary>A Scryfall não respondeu (fora do ar, lenta demais ou limitando as chamadas).</summary>
 public sealed class CardCatalogUnavailableException(string message, Exception? innerException = null)
