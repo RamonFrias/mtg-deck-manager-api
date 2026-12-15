@@ -16,9 +16,8 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		# SPA do Vite: só arquivos do próprio domínio, sem script nem <style> inline (o build não gera nenhum;
 		# o style={...} do React passa, porque é aplicado pelo JavaScript). Uma lib que injete <style> exige
-		# rever style-src. Imagens externas (ex.: cartas da Scryfall) precisam entrar em img-src quando o app
-		# passar a mostrá-las.
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		# rever style-src. As imagens das cartas vêm direto do CDN da Scryfall (cards.scryfall.io).
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cards.scryfall.io; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
 
