@@ -1,0 +1,22 @@
+# O Dockerfile só precisa do código de src/ e dos arquivos de build da raiz.
+**/bin/
+**/obj/
+**/TestResults/
+.git/
+.github/
+.claude/
+.vs/
+.idea/
+docs/
+tests/
+deploy/
+*.md
+
+# Segredos nunca entram na imagem.
+**/.env
+**/.env.*
+**/*.pfx
+**/*.pem
+**/*.key
+**/*.p12
+**/secrets.json

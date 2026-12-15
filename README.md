@@ -28,7 +28,9 @@ src/
   MtgDecks.Api             endpoints HTTP
 tests/
 docs/adr/                  decisões de arquitetura
-docker-compose.yml         MySQL opcional
+docker-compose.yml         MySQL opcional para desenvolvimento
+Dockerfile                 imagens da API e do bundle de migrations
+deploy/                    compose de produção, Caddyfile e .env.example
 ```
 
 ## Rodando localmente
@@ -81,6 +83,87 @@ dotnet test --solution MtgDecks.slnx
 
 Os testes de integração sobem um MySQL 8.4 num container, então precisam do Docker rodando. Não usam o seu banco local.
 
+## Deploy
+
+Pensado para qualquer VPS Linux com Docker e Docker Compose. Web e API ficam no mesmo domínio, atrás do [Caddy](https://caddyserver.com), que cuida do HTTPS: web em `/`, API em `/api`. O porquê de cada escolha está no [ADR 0011](docs/adr/0011-deploy-com-proxy-reverso.md).
+
+```
+internet ──443──► caddy ──/api/*──► api ──► mysql
+                    └─────── /* ──► web (estáticos)
+```
+
+### 1. Servidor e DNS
+
+- Uma VPS com Docker, portas 80 e 443 liberadas no firewall (a 80 é usada pelo Let's Encrypt e redireciona para a 443).
+- Um registro DNS `A` (e `AAAA`, se houver IPv6) do domínio apontando para o IP da VPS. O certificado só sai depois que o DNS propagar.
+
+### 2. Código
+
+Clone os dois repositórios lado a lado (o compose procura o web em `../../mtg-deck-manager-web`):
+
+```bash
+git clone https://github.com/RamonFrias/mtg-deck-manager-api.git
+git clone https://github.com/RamonFrias/mtg-deck-manager-web.git
+cd mtg-deck-manager-api/deploy
+```
+
+### 3. Configuração
+
+```bash
+cp .env.example .env
+chmod 600 .env
+```
+
+Edite o `.env`: o `DOMINIO` e as duas senhas do MySQL (só letras e números, por exemplo `openssl rand -hex 32`). O `.env` não vai para o Git e é o único lugar com segredos. **Troque as senhas antes da primeira subida:** os valores do exemplo são públicos e o compose os aceitaria, e o MySQL grava a senha no volume na primeira vez (trocar depois exige `ALTER USER`).
+
+### 4. Build, migrations e subida
+
+```bash
+docker compose -f docker-compose.prod.yml --profile migracoes build
+docker compose -f docker-compose.prod.yml run --rm migracoes   # sobe o MySQL e aplica as migrations pendentes
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Confira com `docker compose -f docker-compose.prod.yml ps` e abra `https://<seu domínio>/api/health`.
+
+A API **não** aplica migrations sozinha ao subir: o serviço `migracoes` (bundle do EF Core) roda só quando chamado, e só aplica o que estiver pendente. Para ver o SQL antes, gere um script na sua máquina: `dotnet tool run dotnet-ef migrations script --idempotent --project src/MtgDecks.Infrastructure --startup-project src/MtgDecks.Api`.
+
+### 5. Nova versão
+
+```bash
+git -C .. pull && git -C ../../mtg-deck-manager-web pull
+docker compose -f docker-compose.prod.yml --profile migracoes build
+# backup (passo 6) antes das migrations
+docker compose -f docker-compose.prod.yml run --rm migracoes
+docker compose -f docker-compose.prod.yml up -d
+```
+
+### 6. Backup do MySQL
+
+O banco fica no volume `mtgdecks_mysql-dados`. Backup lógico, sem parar nada (a senha é lida do próprio container, não aparece no comando):
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T mysql \
+  sh -c 'exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers mtgdecks' \
+  | gzip > backup-mtgdecks-$(date +%F).sql.gz
+```
+
+Restaurar:
+
+```bash
+gunzip -c backup-mtgdecks-AAAA-MM-DD.sql.gz | docker compose -f docker-compose.prod.yml exec -T mysql \
+  sh -c 'exec mysql -u root -p"$MYSQL_ROOT_PASSWORD" mtgdecks'
+```
+
+Guarde os backups fora da VPS. Os volumes `mtgdecks_api-chaves` (chaves do cookie de sessão) e `mtgdecks_caddy-dados` (certificados) não precisam de backup: se sumirem, os usuários entram de novo e o Caddy pede outro certificado.
+
+### O que fica protegido
+
+- Só o Caddy publica portas; MySQL, API e web ficam em redes internas do Docker, e o MySQL não tem saída para a internet.
+- A API lê o IP e o esquema reais do cliente (`X-Forwarded-For`, `X-Forwarded-Proto`) só vindos da rede do proxy. O limite de requisições por IP do login e do cadastro funciona por cliente, não pelo IP do Caddy.
+- `/openapi` e `/scalar` não existem em produção (a API só os publica em Development).
+- Cabeçalhos de segurança (HSTS, CSP, `nosniff`, `Referrer-Policy`, `X-Frame-Options`) e compressão no `deploy/Caddyfile`.
+
 ## Roadmap
 
 - [x] Fundação: solução .NET, CI
@@ -89,7 +172,7 @@ Os testes de integração sobem um MySQL 8.4 num container, então precisam do D
 - [x] Cartas: autocomplete e validação pela Scryfall
 - [ ] Comunidade: ver os decks públicos de outros jogadores
 - [ ] Autenticação por token para o app mobile
-- [ ] Deploy: proxy reverso com HTTPS e `ForwardedHeaders` (o limite de requisições por IP depende disso)
+- [x] Deploy preparado: imagens Docker, proxy reverso com HTTPS (Caddy) e `ForwardedHeaders` (veja [Deploy](#deploy); ainda não publicado)
 - [ ] Importar e exportar lista no formato do MTG Arena
 
 ## Contribuindo

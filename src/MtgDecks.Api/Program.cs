@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using MtgDecks.Api;
 using MtgDecks.Api.Endpoints;
+using MtgDecks.Api.Hosting;
 using MtgDecks.Infrastructure;
 using Scalar.AspNetCore;
 
@@ -17,7 +18,8 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddAuthRateLimiting(builder.Configuration);
-builder.Services.AddCardRateLimiting(builder.Configuration);
+builder.Services.AddReverseProxySupport(builder.Configuration);
+builder.Services.AddPersistentDataProtection(builder.Configuration);
 
 if (builder.Environment.IsDevelopment())
 {
@@ -28,6 +30,10 @@ if (builder.Environment.IsDevelopment())
 }
 
 var app = builder.Build();
+
+// Antes de tudo: o IP e o esquema reais do cliente, vindos do proxy reverso (ADR 0011). O limite de requisições
+// por IP e a autenticação dependem deles.
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {

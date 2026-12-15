@@ -1,0 +1,37 @@
+# Proxy reverso da produção (ADR 0006 e 0011): web em /, API em /api, tudo no mesmo domínio e com HTTPS
+# automático (Let's Encrypt). O domínio vem da variável DOMINIO do .env.
+#
+# O Caddy ignora X-Forwarded-For vindo do cliente (não há trusted_proxies aqui) e manda para a API só o IP que
+# ele mesmo viu, além de X-Forwarded-Proto: https. A API confia nesses cabeçalhos só vindo da rede do proxy.
+
+{$DOMINIO} {
+	encode zstd gzip
+
+	header {
+		# Só HTTPS por um ano. Sem includeSubDomains nem preload: valeria para outros subdomínios do domínio.
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		# SPA do Vite: só arquivos do próprio domínio, sem script nem <style> inline (o build não gera nenhum;
+		# o style={...} do React passa, porque é aplicado pelo JavaScript). Uma lib que injete <style> exige
+		# rever style-src. As imagens das cartas vêm direto do CDN da Scryfall (cards.scryfall.io).
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cards.scryfall.io; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# API: o prefixo /api fica (as rotas da API já começam com /api). /openapi e /scalar não passam por aqui:
+	# a API só os publica em Development, e em produção eles caem no web.
+	handle /api/* {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy api:8080
+	}
+
+	# O resto é o web (arquivos estáticos e fallback de SPA para o index.html).
+	handle {
+		reverse_proxy web:8080
+	}
+}
