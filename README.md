@@ -12,7 +12,8 @@ O frontend web fica em [mtg-deck-manager-web](https://github.com/RamonFrias/mtg-
 |---|---|
 | API | ASP.NET Core 10 (Minimal APIs), OpenAPI + Scalar |
 | Dados | EF Core 10 + MySQL 8 (provider oficial `MySql.EntityFrameworkCore`) |
-| Autenticação | ASP.NET Core Identity, login por nome de usuário: cookie HttpOnly no web, JWT com refresh token no app mobile |
+| Autenticação | ASP.NET Core Identity, login por nome de usuário: cookie HttpOnly no web, JWT com refresh token no app mobile; e-mail confirmado por código |
+| E-mail | MailKit (SMTP); em desenvolvimento, arquivos `.eml` numa pasta local |
 | Testes | xUnit v3, WebApplicationFactory e MySQL de verdade nos testes de integração (Testcontainers) |
 | CI | GitHub Actions |
 
@@ -24,7 +25,7 @@ As decisões e o porquê de cada uma estão em [docs/adr](docs/adr).
 src/
   MtgDecks.Domain          regras de negócio (deck, formatos, limites)
   MtgDecks.Application     casos de uso
-  MtgDecks.Infrastructure  EF Core, MySQL, Identity, Scryfall
+  MtgDecks.Infrastructure  EF Core, MySQL, Identity, Scryfall, e-mail
   MtgDecks.Api             endpoints HTTP
 tests/
 docs/adr/                  decisões de arquitetura
@@ -91,6 +92,34 @@ A API sobe em http://localhost:5080:
 
 Para usar pelo navegador, rode também o [frontend web](https://github.com/RamonFrias/mtg-deck-manager-web).
 
+### E-mail
+
+A conta só entra depois de confirmar o e-mail com um código de 6 dígitos ([ADR 0013](docs/adr/0013-confirmacao-de-email-por-codigo.md)). Em Development nenhum e-mail sai da sua máquina (`Email:Mode` = `Arquivo`, o padrão):
+
+- o código aparece no log da API: `[só em Development] Código de confirmação de <usuário>: 123456`;
+- o e-mail inteiro fica em `src/MtgDecks.Api/emails/*.eml` (fora do Git), que abre em qualquer cliente de e-mail.
+
+Para testar o envio de verdade em dev, aponte para um servidor SMTP de teste (por exemplo, o [Mailpit](https://mailpit.axllent.org) no Docker, porta 1025, sem TLS):
+
+```bash
+dotnet user-secrets set "Email:Mode" "Smtp" --project src/MtgDecks.Api
+dotnet user-secrets set "Email:Smtp:Host" "localhost" --project src/MtgDecks.Api
+dotnet user-secrets set "Email:Smtp:Port" "1025" --project src/MtgDecks.Api
+dotnet user-secrets set "Email:Smtp:UseStartTls" "false" --project src/MtgDecks.Api
+```
+
+| Configuração | Padrão | Uso |
+|---|---|---|
+| `Email:Mode` | `Arquivo` em Development; **obrigatório** nos outros ambientes | `Smtp` ou `Arquivo` |
+| `Email:From` | `nao-responda@localhost` em Development; **obrigatório** nos outros | remetente, ex.: `MTG Deck Manager <nao-responda@seu-dominio>` |
+| `Email:PickupDirectory` | `emails` (relativo ao content root) | pasta dos `.eml` no modo Arquivo |
+| `Email:Smtp:Host` | **obrigatório** no modo Smtp | servidor SMTP |
+| `Email:Smtp:Port` | `587` | porta |
+| `Email:Smtp:UseStartTls` | `true` | `true` exige STARTTLS; `false` deixa o MailKit escolher (TLS direto na 465 ou sem TLS num servidor de teste) |
+| `Email:Smtp:UserName` e `Email:Smtp:Password` | sem autenticação | a senha só por user-secrets ou variável de ambiente (`Email__Smtp__Password`), nunca no `appsettings` |
+
+Fora de Development, sem essa configuração (ou com valor inválido) a API não sobe e diz o que falta.
+
 ### Testes
 
 ```bash
@@ -130,7 +159,7 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Edite o `.env`: o `DOMINIO` e as duas senhas do MySQL (só letras e números, por exemplo `openssl rand -hex 32`). O `.env` não vai para o Git e é o único lugar com segredos. **Troque as senhas antes da primeira subida:** os valores do exemplo são públicos e o compose os aceitaria, e o MySQL grava a senha no volume na primeira vez (trocar depois exige `ALTER USER`).
+Edite o `.env`: o `DOMINIO`, o SMTP do seu provedor de e-mail (`EMAIL_REMETENTE`, `SMTP_HOST`, `SMTP_USUARIO`, `SMTP_SENHA`; opcionais `SMTP_PORTA` e `SMTP_STARTTLS`) e as duas senhas do MySQL (só letras e números, por exemplo `openssl rand -hex 32`). O `.env` não vai para o Git e é o único lugar com segredos. Sem o SMTP a API não sobe: ela envia o código de confirmação da conta por e-mail ([ADR 0013](docs/adr/0013-confirmacao-de-email-por-codigo.md)). Autorize o remetente no provedor (SPF e DKIM do domínio), senão os e-mails caem no spam. **Troque as senhas antes da primeira subida:** os valores do exemplo são públicos e o compose os aceitaria, e o MySQL grava a senha no volume na primeira vez (trocar depois exige `ALTER USER`).
 
 ### 4. Build, migrations e subida
 
@@ -175,7 +204,7 @@ Guarde os backups fora da VPS. Os volumes `mtgdecks_api-chaves` (chaves do cooki
 
 ### O que fica protegido
 
-- Só o Caddy publica portas; MySQL, API e web ficam em redes internas do Docker, e o MySQL não tem saída para a internet.
+- Só o Caddy publica portas; MySQL, API e web ficam em redes internas do Docker, e o MySQL não tem saída para a internet. A API sai para a internet só pela rede do proxy (é por ela que chega ao servidor SMTP).
 - A API lê o IP e o esquema reais do cliente (`X-Forwarded-For`, `X-Forwarded-Proto`) só vindos da rede do proxy. O limite de requisições por IP do login e do cadastro funciona por cliente, não pelo IP do Caddy.
 - `/openapi` e `/scalar` não existem em produção (a API só os publica em Development).
 - Cabeçalhos de segurança (HSTS, CSP, `nosniff`, `Referrer-Policy`, `X-Frame-Options`) e compressão no `deploy/Caddyfile`.
@@ -190,6 +219,8 @@ Guarde os backups fora da VPS. Os volumes `mtgdecks_api-chaves` (chaves do cooki
 - [x] Autenticação por token para o app mobile (JWT + refresh token, ADR 0010)
 - [x] Deploy preparado: imagens Docker, proxy reverso com HTTPS (Caddy) e `ForwardedHeaders` (veja [Deploy](#deploy); ainda não publicado)
 - [x] Importar e exportar lista no formato do MTG Arena
+- [x] Confirmação de e-mail por código, com envio por SMTP (ADR 0013)
+- [ ] Recuperação de senha por e-mail
 
 ## Contribuindo
 
