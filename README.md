@@ -168,8 +168,8 @@ Guarde os backups fora da VPS. Os volumes `mtgdecks_api-chaves` (chaves do cooki
 
 - [x] Fundação: solução .NET, CI
 - [x] Autenticação: cadastro, login e logout por nome de usuário
-- [ ] Decks: criar, editar, excluir e ver; formatos com regras de limite; deck público ou privado
-- [ ] Cartas: autocomplete e validação pela Scryfall
+- [x] Decks: criar, editar, excluir e ver; formatos com regras de limite; deck público ou privado
+- [x] Cartas: autocomplete e validação pela Scryfall
 - [ ] Comunidade: ver os decks públicos de outros jogadores
 - [ ] Autenticação por token para o app mobile
 - [x] Deploy preparado: imagens Docker, proxy reverso com HTTPS (Caddy) e `ForwardedHeaders` (veja [Deploy](#deploy); ainda não publicado)
