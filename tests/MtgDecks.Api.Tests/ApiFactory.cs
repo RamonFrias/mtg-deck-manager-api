@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MtgDecks.Application.Cards;
+using MtgDecks.Application.Users;
 
 namespace MtgDecks.Api.Tests;
 
@@ -18,6 +19,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<ICardCatalog>();
             services.AddSingleton<ICardCatalog, FakeCardCatalog>();
+            services.RemoveAll<IConfirmationCodeSender>();
+            services.AddSingleton<IConfirmationCodeSender, FakeConfirmationCodeSender>();
         });
     }
 }

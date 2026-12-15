@@ -14,6 +14,9 @@ namespace MtgDecks.Infrastructure.Identity;
 /// <summary>Par de tokens entregue ao app mobile.</summary>
 public sealed record TokenPair(string AccessToken, TimeSpan AccessTokenLifetime, string RefreshToken);
 
+/// <summary>Resultado do login do app. <see cref="Pair"/> só vem quando <see cref="Status"/> é <see cref="CredentialStatus.Valid"/>.</summary>
+public sealed record TokenIssueResult(CredentialStatus Status, TokenPair? Pair);
+
 /// <summary>
 /// Autenticação por token do app mobile (ADR 0010), ao lado do cookie do web: access token JWT curto e refresh
 /// token opaco, guardado no banco só como hash, trocado a cada uso e com detecção de reuso.
@@ -36,11 +39,16 @@ public sealed class TokenService(
 
     private static readonly JsonWebTokenHandler s_handler = new();
 
-    /// <summary>Login do app: confere usuário e senha com as mesmas proteções do login por cookie e abre uma família nova.</summary>
-    public async Task<TokenPair?> IssueAsync(string? userName, string? password, CancellationToken cancellationToken)
+    /// <summary>
+    /// Login do app: confere usuário e senha com as mesmas proteções do login por cookie (inclusive a exigência de
+    /// e-mail confirmado, ADR 0013) e abre uma família nova.
+    /// </summary>
+    public async Task<TokenIssueResult> IssueAsync(string? userName, string? password, CancellationToken cancellationToken)
     {
-        var user = await accounts.CheckCredentialsAsync(userName, password);
-        return user is null ? null : await CreatePairAsync(user, Guid.CreateVersion7(), cancellationToken);
+        var check = await accounts.CheckCredentialsAsync(userName, password);
+        return check.User is { } user
+            ? new TokenIssueResult(CredentialStatus.Valid, await CreatePairAsync(user, Guid.CreateVersion7(), cancellationToken))
+            : new TokenIssueResult(check.Status, null);
     }
 
     /// <summary>

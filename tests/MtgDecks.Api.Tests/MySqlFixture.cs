@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MtgDecks.Application.Cards;
+using MtgDecks.Application.Users;
 using MtgDecks.Api.Tests;
 using MtgDecks.Infrastructure.Persistence;
 using Testcontainers.MySql;
@@ -24,6 +25,9 @@ public sealed class MySqlFixture : IAsyncLifetime
     private readonly MySqlContainer _mysql = new MySqlBuilder("mysql:8.4").Build();
 
     public DatabaseApiFactory Factory { get; private set; } = null!;
+
+    /// <summary>Connection string do banco dos testes (usuário comum; a senha do root é a mesma, padrão do Testcontainers).</summary>
+    public string ConnectionString => _mysql.GetConnectionString();
 
     public async ValueTask InitializeAsync()
     {
@@ -53,6 +57,9 @@ public sealed class DatabaseApiFactory(string connectionString) : WebApplication
     /// <summary>Chave aleatória do JWT, gerada a cada execução; os testes a usam para montar tokens expirados.</summary>
     public byte[] SigningKey { get; } = RandomNumberGenerator.GetBytes(32);
 
+    /// <summary>Códigos de confirmação de e-mail enviados (em memória; nada sai da API nos testes).</summary>
+    public FakeConfirmationCodeSender Emails { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -61,11 +68,13 @@ public sealed class DatabaseApiFactory(string connectionString) : WebApplication
         // Todos os testes saem do mesmo "IP"; o limite de requisições tem teste próprio.
         builder.UseSetting("RateLimiting:AuthPermitLimit", "100000");
         builder.UseSetting("RateLimiting:CardsPermitLimit", "100000");
-        // Nunca chamar a Scryfall de verdade nos testes.
+        // Nunca chamar a Scryfall de verdade nem enviar e-mail nos testes.
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<ICardCatalog>();
             services.AddSingleton<ICardCatalog, FakeCardCatalog>();
+            services.RemoveAll<IConfirmationCodeSender>();
+            services.AddSingleton<IConfirmationCodeSender>(Emails);
         });
     }
 }
