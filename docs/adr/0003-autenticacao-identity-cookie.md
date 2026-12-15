@@ -1,6 +1,6 @@
 # 0003 · Identity com login por usuário e cookie HttpOnly
 
-**Status:** aceito · 2026-12-04
+**Status:** aceito · 2026-12-04 · complementado pelo [0010](0010-token-para-mobile.md), que soma o token do app mobile ao cookie
 
 ## Contexto
 

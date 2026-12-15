@@ -25,4 +25,22 @@ public class AuthRateLimitTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.True(terceira.Headers.RetryAfter is not null, "esperava o cabeçalho Retry-After");
         Assert.Equal("application/problem+json", terceira.Content.Headers.ContentType?.MediaType);
     }
+
+    [Fact]
+    public async Task Token_do_app_divide_o_limite_com_o_login()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = factory
+            .WithWebHostBuilder(b => b.UseSetting("RateLimiting:AuthPermitLimit", "2"))
+            .CreateClient();
+
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { }, ct);
+        var token = await client.PostAsJsonAsync("/api/auth/token", new { }, ct);
+        var passouDoLimite = await client.PostAsJsonAsync("/api/auth/token", new { }, ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, token.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, passouDoLimite.StatusCode);
+        Assert.True(passouDoLimite.Headers.RetryAfter is not null, "esperava o cabeçalho Retry-After");
+    }
 }

@@ -149,3 +149,17 @@ internal static class DeckAccess
         _ => new DeckResult.NotFound(),
     };
 }
+
+/// <summary>Decks públicos de todos os jogadores, com filtros e paginação (ADR 0009).</summary>
+public sealed class ListPublicDecks(IDeckRepository decks)
+{
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 50;
+    public const int MaxFilterLength = 100;
+
+    /// <summary>Teto da página: evita estouro no cálculo do OFFSET e varreduras gigantes no banco.</summary>
+    public const int MaxPage = 10_000;
+
+    public Task<PagedResult<DeckSummary>> ExecuteAsync(PublicDeckQuery query, CancellationToken cancellationToken) =>
+        decks.ListPublicAsync(query, cancellationToken);
+}
