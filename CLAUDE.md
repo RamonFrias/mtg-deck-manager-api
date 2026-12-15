@@ -58,6 +58,7 @@ Gotchas:
 - O provider da Oracle ignora o `UseCollation` do EF na hora de gerar o SQL: use `ForMySQLHasCollation`. A collation padrão do MySQL 8 ignora acentos e maiúsculas; confira a migration com `migrations script`.
 - `migrations add`/`remove` não precisam de banco, mas precisam de connection string: sem user-secrets, passe uma fictícia sem senha pela variável `ConnectionStrings__MtgDecks`; o `remove` tenta conectar se não tiver `--force`.
 - A API roda em http://localhost:5080; o web em dev (porta 5173) repassa `/api` para ela.
+- Deploy (ADR 0011, seção "Deploy" do README): `Dockerfile` (alvos `api` e `migracoes`) e `deploy/` (compose de produção, Caddyfile, `.env.example`). Atrás do Caddy, a API só confia em `X-Forwarded-For`/`-Proto` vindos de `ForwardedHeaders:KnownProxies`/`KnownNetworks` (`Hosting/DeployExtensions.cs`, `UseForwardedHeaders` é o primeiro middleware); nos testes, o IP remoto vem de um `IStartupFilter` (`ForwardedHeadersTests`). Migrations em produção só pelo bundle (`run --rm migracoes`), nunca no startup.
 
 ## Configuração do Claude Code neste repositório
 
