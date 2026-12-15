@@ -12,7 +12,7 @@ O frontend web fica em [mtg-deck-manager-web](https://github.com/RamonFrias/mtg-
 |---|---|
 | API | ASP.NET Core 10 (Minimal APIs), OpenAPI + Scalar |
 | Dados | EF Core 10 + MySQL 8 (provider oficial `MySql.EntityFrameworkCore`) |
-| Autenticação | ASP.NET Core Identity, login por nome de usuário, cookie HttpOnly |
+| Autenticação | ASP.NET Core Identity, login por nome de usuário: cookie HttpOnly no web, JWT com refresh token no app mobile |
 | Testes | xUnit v3, WebApplicationFactory e MySQL de verdade nos testes de integração (Testcontainers) |
 | CI | GitHub Actions |
 
@@ -47,11 +47,27 @@ GRANT ALL PRIVILEGES ON mtgdecks.* TO 'mtgdecks'@'localhost';
 
 Ou suba pelo Docker (porta 3307): copie `.env.example` para `.env`, preencha as senhas e rode `docker compose up -d`.
 
-### 2. Connection string (fica fora do Git)
+### 2. Segredos (ficam fora do Git)
+
+Connection string:
 
 ```bash
 dotnet user-secrets set "ConnectionStrings:MtgDecks" "Server=localhost;Port=3306;Database=mtgdecks;User=mtgdecks;Password=<sua senha>" --project src/MtgDecks.Api
 ```
+
+Chave de assinatura do token do app mobile (`Jwt:SigningKey`, ADR 0010): 32 bytes aleatórios (256 bits) em Base64. Gere a sua e grave direto no user-secrets, sem copiar a chave para lugar nenhum:
+
+```bash
+# bash (Linux, macOS, Git Bash)
+dotnet user-secrets set "Jwt:SigningKey" "$(openssl rand -base64 32)" --project src/MtgDecks.Api
+```
+
+```powershell
+# PowerShell
+dotnet user-secrets set "Jwt:SigningKey" ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))) --project src/MtgDecks.Api
+```
+
+Em Development a chave é opcional: sem ela, a API gera uma aleatória a cada subida, e os access tokens emitidos antes deixam de valer quando ela reinicia. Fora de Development a API não sobe sem a chave; em produção, use a variável de ambiente `Jwt__SigningKey` (a mesma em todas as instâncias).
 
 ### 3. Tabelas
 
@@ -88,7 +104,7 @@ Os testes de integração sobem um MySQL 8.4 num container, então precisam do D
 - [ ] Decks: criar, editar, excluir e ver; formatos com regras de limite; deck público ou privado
 - [ ] Cartas: autocomplete e validação pela Scryfall
 - [ ] Comunidade: ver os decks públicos de outros jogadores
-- [ ] Autenticação por token para o app mobile
+- [x] Autenticação por token para o app mobile (JWT + refresh token, ADR 0010)
 - [ ] Deploy: proxy reverso com HTTPS e `ForwardedHeaders` (o limite de requisições por IP depende disso)
 - [ ] Importar e exportar lista no formato do MTG Arena
 

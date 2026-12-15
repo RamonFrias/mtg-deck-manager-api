@@ -1,14 +1,28 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.OpenApi;
 using MtgDecks.Api.Endpoints;
 using MtgDecks.Infrastructure;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddDocumentTransformer((document, _, _) =>
+{
+    // Esquema Bearer do app mobile (ADR 0010), para o Scalar e os geradores de cliente conhecerem o token.
+    document.Components ??= new OpenApiComponents();
+    document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+    document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "accessToken de POST /api/auth/token. O web usa o cookie de sessão.",
+    };
+    return Task.CompletedTask;
+}));
 builder.Services.AddProblemDetails();
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 builder.Services.AddAuthRateLimiting(builder.Configuration);
 
 if (builder.Environment.IsDevelopment())
@@ -36,6 +50,7 @@ app.UseRateLimiter();
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
+app.MapTokenEndpoints();
 
 app.Run();
 

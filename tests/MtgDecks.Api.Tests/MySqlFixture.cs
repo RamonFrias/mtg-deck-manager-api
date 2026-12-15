@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -46,10 +47,14 @@ public sealed class MySqlFixture : IAsyncLifetime
 
 public sealed class DatabaseApiFactory(string connectionString) : WebApplicationFactory<Program>
 {
+    /// <summary>Chave aleatória do JWT, gerada a cada execução; os testes a usam para montar tokens expirados.</summary>
+    public byte[] SigningKey { get; } = RandomNumberGenerator.GetBytes(32);
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:MtgDecks", connectionString);
+        builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(SigningKey));
         // Todos os testes saem do mesmo "IP"; o limite de requisições tem teste próprio.
         builder.UseSetting("RateLimiting:AuthPermitLimit", "100000");
     }

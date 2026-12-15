@@ -1,9 +1,13 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using MtgDecks.Infrastructure.Identity;
 using MtgDecks.Infrastructure.Persistence;
 
@@ -14,7 +18,10 @@ public static class DependencyInjection
     public const string ConnectionStringName = "MtgDecks";
     public const string AuthCookieName = "mtgdecks.auth";
 
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    /// <summary>Esquema padrão: escolhe entre o cookie (web) e o Bearer (mobile) pelo cabeçalho Authorization (ADR 0010).</summary>
+    public const string CookieOrBearerScheme = "CookieOuBearer";
+
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var connectionString = configuration.GetConnectionString(ConnectionStringName)
             ?? throw new InvalidOperationException(
@@ -23,14 +30,21 @@ public static class DependencyInjection
                 "--project src/MtgDecks.Api (passo a passo no README).");
 
         services.AddDbContext<AppDbContext>(options => options.UseMySQL(connectionString));
-        services.AddAccounts();
+        services.AddAccounts(JwtSettings.FromConfiguration(configuration, environment));
         return services;
     }
 
-    /// <summary>Identity com login por nome de usuário e cookie HttpOnly (ADR 0003), com as regras do ADR 0007.</summary>
-    private static void AddAccounts(this IServiceCollection services)
+    /// <summary>
+    /// Identity com login por nome de usuário e cookie HttpOnly (ADR 0003), com as regras do ADR 0007, e token JWT
+    /// com refresh token para o app mobile (ADR 0010).
+    /// </summary>
+    private static void AddAccounts(this IServiceCollection services, JwtSettings jwt)
     {
-        services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        services
+            .AddAuthentication(CookieOrBearerScheme)
+            .AddPolicyScheme(CookieOrBearerScheme, "Cookie ou Bearer", options => options.ForwardDefaultSelector = SelectScheme)
+            .AddJwtBearer(options => ConfigureBearer(options, jwt))
+            .AddIdentityCookies();
         services.AddAuthorization();
 
         services
@@ -79,6 +93,47 @@ public static class DependencyInjection
             };
         });
 
+        services.AddSingleton(jwt);
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<AccountService>();
+        services.AddScoped<TokenService>();
+    }
+
+    // Com "Authorization: Bearer ..." vale só o token: a requisição não lê nem renova o cookie, e a falta de login
+    // responde 401 com WWW-Authenticate. Sem o cabeçalho, vale o cookie do web.
+    private static string SelectScheme(HttpContext context) =>
+        context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? JwtBearerDefaults.AuthenticationScheme
+            : IdentityConstants.ApplicationScheme;
+
+    private static void ConfigureBearer(JwtBearerOptions options, JwtSettings jwt)
+    {
+        // As claims ficam com os nomes do JWT (sub, name); o principal final vem do TokenService, igual ao do cookie.
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = jwt.Issuer,
+            ValidAudience = jwt.Audience,
+            IssuerSigningKey = jwt.SigningKey,
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            NameClaimType = JwtRegisteredClaimNames.Name,
+            // O padrão é 5 minutos, um terço da vida do token. Quem emite e quem valida é a própria API.
+            ClockSkew = TimeSpan.FromSeconds(30),
+        };
+        options.Events = new JwtBearerEvents
+        {
+            // Assinatura e validade conferidas: falta ver se o usuário existe e se o security stamp não mudou.
+            OnTokenValidated = async context =>
+            {
+                var tokens = context.HttpContext.RequestServices.GetRequiredService<TokenService>();
+                var principal = await tokens.ValidateAccessTokenAsync(context.Principal!);
+                if (principal is null)
+                {
+                    context.Fail("O token não vale mais (conta removida ou senha alterada).");
+                    return;
+                }
+                context.Principal = principal;
+            },
+        };
     }
 }

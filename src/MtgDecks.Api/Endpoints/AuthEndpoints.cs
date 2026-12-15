@@ -6,7 +6,10 @@ using MtgDecks.Infrastructure.Identity;
 
 namespace MtgDecks.Api.Endpoints;
 
-/// <summary>Cadastro, login, logout e usuário logado (ADR 0003 e 0007). A sessão é o cookie HttpOnly.</summary>
+/// <summary>
+/// Cadastro, login, logout e usuário logado (ADR 0003 e 0007). A sessão do web é o cookie HttpOnly; o token do app
+/// mobile fica em <see cref="TokenEndpoints"/> (ADR 0010).
+/// </summary>
 internal static class AuthEndpoints
 {
     public const string RateLimitPolicy = "auth";
@@ -45,7 +48,8 @@ internal static class AuthEndpoints
         group.MapGet("/me", GetCurrentAsync)
             .RequireAuthorization()
             .WithName("CurrentUser")
-            .WithSummary("Devolve o usuário logado.");
+            .WithSummary("Devolve o usuário logado.")
+            .WithDescription("Aceita o cookie de sessão (web) ou o cabeçalho Authorization: Bearer <accessToken> (app mobile).");
 
         return app;
     }
@@ -94,30 +98,38 @@ internal static class AuthEndpoints
     private static async Task<Results<Ok<UserResponse>, ValidationProblem, ProblemHttpResult>> LoginAsync(
         LoginRequest request, AccountService accounts)
     {
-        var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(request.UserName))
+        if (ValidateCredentials(request.UserName, request.Password) is { } invalid)
         {
-            errors[AccountService.UserNameField] = ["Informe o nome de usuário."];
-        }
-        if (string.IsNullOrEmpty(request.Password))
-        {
-            errors[AccountService.PasswordField] = ["Informe a senha."];
-        }
-        if (errors.Count > 0)
-        {
-            return TypedResults.ValidationProblem(errors, title: "Dados de login inválidos.");
+            return invalid;
         }
 
         var result = await accounts.LoginAsync(request.UserName, request.Password, request.RememberMe);
-        return result.Account is { } account
-            ? TypedResults.Ok(ToResponse(account))
-            // A mesma resposta para usuário inexistente, senha errada e conta bloqueada: dizer "bloqueada" revelaria
-            // que o nome existe (ADR 0007). O texto avisa do bloqueio para quem errou de verdade.
-            : TypedResults.Problem(
-                title: "Não foi possível entrar.",
-                detail: LoginFailedDetail,
-                statusCode: StatusCodes.Status401Unauthorized);
+        return result.Account is { } account ? TypedResults.Ok(ToResponse(account)) : LoginFailed();
     }
+
+    /// <summary>Usuário e senha preenchidos (login por cookie e token do app); null se estiverem.</summary>
+    internal static ValidationProblem? ValidateCredentials(string? userName, string? password)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(userName))
+        {
+            errors[AccountService.UserNameField] = ["Informe o nome de usuário."];
+        }
+        if (string.IsNullOrEmpty(password))
+        {
+            errors[AccountService.PasswordField] = ["Informe a senha."];
+        }
+        return errors.Count > 0 ? TypedResults.ValidationProblem(errors, title: "Dados de login inválidos.") : null;
+    }
+
+    /// <summary>
+    /// A mesma resposta para usuário inexistente, senha errada e conta bloqueada: dizer "bloqueada" revelaria que o
+    /// nome existe (ADR 0007). O texto avisa do bloqueio para quem errou de verdade.
+    /// </summary>
+    internal static ProblemHttpResult LoginFailed() => TypedResults.Problem(
+        title: "Não foi possível entrar.",
+        detail: LoginFailedDetail,
+        statusCode: StatusCodes.Status401Unauthorized);
 
     private static async Task<NoContent> LogoutAsync(AccountService accounts)
     {

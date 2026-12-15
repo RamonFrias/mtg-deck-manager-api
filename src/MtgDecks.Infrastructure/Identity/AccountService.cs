@@ -88,16 +88,34 @@ public sealed class AccountService(UserManager<AppUser> users, SignInManager<App
         return new RegisterResult(ToInfo(user), new Dictionary<string, string[]>(), IsConflict: false);
     }
 
+    /// <summary>Login por cookie (web): confere a senha com as proteções de <see cref="CheckCredentialsAsync"/> e cria a sessão.</summary>
     public async Task<LoginResult> LoginAsync(string? userName, string? password, bool rememberMe)
     {
+        var user = await CheckCredentialsAsync(userName, password);
+        if (user is null)
+        {
+            return new LoginResult(null);
+        }
+
+        // O mesmo que o PasswordSignInAsync faz depois de conferir a senha (o app não usa dois fatores).
+        await signIn.SignInWithClaimsAsync(user, rememberMe, [new Claim("amr", "pwd")]);
+        return new LoginResult(ToInfo(user));
+    }
+
+    /// <summary>
+    /// Confere usuário e senha sem criar sessão: serve ao login por cookie e ao token do app mobile (ADR 0010).
+    /// Devolve null sem dizer o motivo (usuário inexistente, senha errada ou conta bloqueada), conta a tentativa
+    /// errada para o bloqueio, recusa senha acima do máximo sem calcular hash e faz um login por vez por usuário.
+    /// </summary>
+    public async Task<AppUser?> CheckCredentialsAsync(string? userName, string? password)
+    {
         password ??= string.Empty;
-        var failed = new LoginResult(null);
 
         // Senha maior que o máximo nunca foi aceita no cadastro; recusa sem calcular hash (evita negação de serviço).
         var name = AccountRules.NormalizeUserName(userName);
         if (name.Length == 0 || password.Length > AccountRules.PasswordMaxLength)
         {
-            return failed;
+            return null;
         }
 
         var gate = s_loginLocks[(users.NormalizeName(name).GetHashCode() & int.MaxValue) % s_loginLocks.Length];
@@ -109,11 +127,11 @@ public sealed class AccountService(UserManager<AppUser> users, SignInManager<App
             if (user is null || await users.IsLockedOutAsync(user))
             {
                 hasher.VerifyHashedPassword(s_dummyUser, s_dummyHash, password);
-                return failed;
+                return null;
             }
 
-            var result = await signIn.PasswordSignInAsync(user, password, rememberMe, lockoutOnFailure: true);
-            return result.Succeeded ? new LoginResult(ToInfo(user)) : failed;
+            var result = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+            return result.Succeeded ? user : null;
         }
         finally
         {
