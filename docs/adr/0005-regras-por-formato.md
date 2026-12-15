@@ -1,6 +1,6 @@
 # 0005 · Regras de limite por formato de deck
 
-**Status:** aceito · 2026-12-05
+**Status:** aceito · 2026-12-05 · complementado pelo [0009](0009-decks-cores-comandante-e-comunidade.md) (cores, comandante e comunidade)
 
 ## Contexto
 

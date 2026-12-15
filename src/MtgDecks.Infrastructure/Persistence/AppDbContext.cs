@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using MtgDecks.Domain.Decks;
 using MtgDecks.Infrastructure.Identity;
 
 namespace MtgDecks.Infrastructure.Persistence;
@@ -10,6 +11,8 @@ namespace MtgDecks.Infrastructure.Persistence;
 /// </summary>
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityUserContext<AppUser, Guid>(options)
 {
+    public DbSet<Deck> Decks => Set<Deck>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

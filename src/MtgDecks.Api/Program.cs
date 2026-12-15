@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using MtgDecks.Api;
@@ -10,6 +12,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<CardCatalogUnavailableHandler>();
+// Enums no JSON como texto em camelCase ("commander", "sideboard"), também no OpenAPI.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddAuthRateLimiting(builder.Configuration);
 builder.Services.AddCardRateLimiting(builder.Configuration);
@@ -40,6 +45,7 @@ app.UseRateLimiter();
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapCardEndpoints();
+app.MapDeckEndpoints();
 
 app.Run();
 
