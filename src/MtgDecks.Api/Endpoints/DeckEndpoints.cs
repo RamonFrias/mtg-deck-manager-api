@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http.HttpResults;
 using MtgDecks.Application.Decks;
 using MtgDecks.Domain.Decks;
@@ -10,6 +11,9 @@ namespace MtgDecks.Api.Endpoints;
 internal static class DeckEndpoints
 {
     public const string RulesViolatedTitle = "O deck não respeita as regras do formato.";
+
+    /// <summary>Corpo máximo de criar/editar: 250 linhas de cartas cabem com folga; o padrão do Kestrel (30 MB) é demais.</summary>
+    public const long MaxBodyBytes = 64 * 1024;
 
     public sealed record FormatResponse(
         DeckFormat Format, string Name, int? MinMainDeck, int? MaxMainDeck, int? MaxSideboard, int? MaxCopies, bool Singleton, bool HasCommander);
@@ -75,6 +79,7 @@ internal static class DeckEndpoints
 
         group.MapPost("/", CreateAsync)
             .RequireAuthorization()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithName("CreateDeck")
@@ -87,7 +92,9 @@ internal static class DeckEndpoints
 
         group.MapPut("/{id:guid}", UpdateAsync)
             .RequireAuthorization()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithName("UpdateDeck")
@@ -97,6 +104,7 @@ internal static class DeckEndpoints
             .RequireAuthorization()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("DeleteDeck")
             .WithSummary("Exclui o deck. Só o dono.");
 
@@ -172,6 +180,8 @@ internal static class DeckEndpoints
             }),
         DeckResult.Forbidden => TypedResults.Problem(
             statusCode: StatusCodes.Status403Forbidden, title: "Só o dono pode alterar este deck."),
+        DeckResult.Conflict => TypedResults.Problem(
+            statusCode: StatusCodes.Status409Conflict, title: "O deck foi alterado em outro lugar. Recarregue e tente de novo."),
         _ => TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "Deck não encontrado."),
     };
 

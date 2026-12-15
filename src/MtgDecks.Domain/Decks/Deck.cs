@@ -43,6 +43,9 @@ public sealed class Deck
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>Muda a cada gravação. O banco usa como controle de concorrência: duas edições ao mesmo tempo não se sobrepõem.</summary>
+    public Guid Version { get; private set; }
+
     public IReadOnlyCollection<DeckCard> Cards => _cards;
 
     public bool IsComplete => DeckRules.IsComplete(Format, MainCount, CommanderCount);
@@ -101,6 +104,7 @@ public sealed class Deck
         SideboardCount = cards.Where(c => c.Zone == DeckZone.Sideboard).Sum(c => c.Quantity);
         CommanderCount = cards.Where(c => c.Zone == DeckZone.Commander).Sum(c => c.Quantity);
         UpdatedAt = now;
+        Version = Guid.NewGuid();
 
         _cards.Clear();
         _cards.AddRange(cards.Select(c => DeckCard.From(Id, c)));

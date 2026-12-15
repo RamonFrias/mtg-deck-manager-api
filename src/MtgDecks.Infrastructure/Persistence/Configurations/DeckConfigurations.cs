@@ -19,6 +19,7 @@ internal sealed class DeckConfiguration : IEntityTypeConfiguration<Deck>
         builder.Property(d => d.Format).HasConversion<int>();
         builder.Property(d => d.Colors).HasConversion<int>();
         builder.Ignore(d => d.IsComplete);
+        builder.Property(d => d.Version).IsConcurrencyToken();
 
         // O dono é um usuário do Identity, sem navegação no Domain. Restrict: excluir a conta não apaga decks em silêncio.
         builder.HasOne<AppUser>().WithMany().HasForeignKey(d => d.OwnerId).OnDelete(DeleteBehavior.Restrict);

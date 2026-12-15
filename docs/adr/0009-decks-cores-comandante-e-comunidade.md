@@ -30,7 +30,7 @@ Também faltavam os detalhes técnicos de como as cartas chegam à API.
   - As outras cartas ficam sem ScryfallId e geram o aviso "não foi possível conferir".
   - Na leitura, sem a Scryfall, o deck aparece sem imagens e com o aviso de que a legalidade não foi conferida.
 - **Linhas repetidas na mesma zona são somadas.** Exemplo: "Mountain 10" e "mountain 10" viram uma linha de 20.
-- **Limites técnicos contra abuso:** até 250 linhas por deck e até 250 cópias por linha. Não são regra do Magic.
+- **Limites técnicos contra abuso:** até 250 linhas por deck e até 250 cópias por linha, e corpo da requisição de até 64 KB. Não são regra do Magic.
   - Nome do deck: até 100 caracteres.
   - Descrição: até 2000.
   - Nome da carta: até 200.
@@ -40,7 +40,7 @@ Também faltavam os detalhes técnicos de como as cartas chegam à API.
   - deck privado de outra pessoa responde 404, para não revelar que existe;
   - deck público de outra pessoa responde 403 para editar ou excluir;
   - excluir a conta não apaga decks em silêncio (a chave estrangeira é `Restrict`).
-- **Edição troca o deck inteiro** (PUT), e a última gravação vence. Sem controle de concorrência por enquanto: só o dono edita, e raramente em dois lugares ao mesmo tempo.
+- **Edição troca o deck inteiro** (PUT). O deck tem uma `Version` que muda a cada gravação e serve de controle de concorrência: duas edições ao mesmo tempo não se sobrepõem, e a segunda responde 409. O cliente não manda a versão; o conflito protege só a janela entre ler e gravar no servidor.
 - **Contrato:**
   - formatos e zonas vão no JSON como texto (`"commander"`, `"sideboard"`);
   - cores vão como símbolos do Magic (`["W", "U"]`);

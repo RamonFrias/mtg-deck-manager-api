@@ -26,7 +26,8 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
                     SideboardCount = table.Column<int>(type: "int", nullable: false),
                     CommanderCount = table.Column<int>(type: "int", nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "datetime", nullable: false),
-                    UpdatedAt = table.Column<DateTimeOffset>(type: "datetime", nullable: false)
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "datetime", nullable: false),
+                    Version = table.Column<Guid>(type: "char(36)", nullable: false)
                 },
                 constraints: table =>
                 {

@@ -13,6 +13,7 @@ public interface IDeckRepository
 
     void Remove(Deck deck);
 
+    /// <summary>Grava. Lança <see cref="DeckConflictException"/> se o deck mudou ou sumiu desde que foi lido.</summary>
     Task SaveChangesAsync(CancellationToken cancellationToken);
 
     Task<string> GetUserNameAsync(Guid userId, CancellationToken cancellationToken);
@@ -21,6 +22,10 @@ public interface IDeckRepository
 
     Task<PagedResult<DeckSummary>> ListPublicAsync(PublicDeckQuery query, CancellationToken cancellationToken);
 }
+
+/// <summary>O deck foi alterado ou excluído por outra requisição entre a leitura e a gravação.</summary>
+public sealed class DeckConflictException(Exception? innerException = null)
+    : Exception("O deck foi alterado em outro lugar. Recarregue e tente de novo.", innerException);
 
 /// <summary>Filtros da comunidade (ADR 0009). Cores: o deck tem todas as marcadas; <see cref="ColorlessOnly"/> = só incolores.</summary>
 public sealed record PublicDeckQuery(

@@ -11,7 +11,7 @@ using MtgDecks.Infrastructure.Persistence;
 namespace MtgDecks.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261215134126_CriaDecks")]
+    [Migration("20261215135817_CriaDecks")]
     partial class CriaDecks
     {
         /// <inheritdoc />
@@ -124,6 +124,10 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetime");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)");
 
                     b.HasKey("Id");
 

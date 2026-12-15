@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using MtgDecks.Application.Decks;
+using DeckDetails = MtgDecks.Domain.Decks.DeckDetails;
+using MtgDecks.Domain.Formats;
 using static MtgDecks.Api.Tests.Endpoints.DeckTestHelpers;
 
 namespace MtgDecks.Api.Tests.Endpoints;
@@ -227,6 +231,39 @@ public class DeckEndpointsTests(MySqlFixture db)
         Assert.Equal(HttpStatusCode.Forbidden, (await outro.DeleteAsync($"/api/decks/{publico.Id}", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await outro.DeleteAsync($"/api/decks/{privado.Id}", Ct)).StatusCode);
         Assert.Equal("Público", (await dono.GetFromJsonAsync<Deck>($"/api/decks/{publico.Id}", Json, Ct))!.Name);
+    }
+
+    [Fact]
+    public async Task Cartas_que_so_diferem_no_acento_sao_linhas_diferentes()
+    {
+        var (client, _) = await ClienteLogado(db, Ct);
+        // Nomes desconhecidos com a Scryfall "fora do ar": ficam como digitados, e o índice único usa a collation da coluna.
+        var comAcento = $"Lim-Dûl {FakeCardCatalog.FailureMarker}";
+        var semAcento = $"Lim-Dul {FakeCardCatalog.FailureMarker}";
+
+        var deck = await Criar(client, Novo("Acentos", "casual", cards: [Linha(comAcento, 1), Linha(semAcento, 1)]), Ct);
+
+        Assert.Equal(2, deck.Cards.Length);
+    }
+
+    [Fact]
+    public async Task Duas_gravacoes_do_mesmo_deck_ao_mesmo_tempo_dao_conflito()
+    {
+        var (client, _) = await ClienteLogado(db, Ct);
+        var criado = await Criar(client, Novo("Burn", "modern", cards: Burn60), Ct);
+        await using var primeira = db.Factory.Services.CreateAsyncScope();
+        await using var segunda = db.Factory.Services.CreateAsyncScope();
+        var repoA = primeira.ServiceProvider.GetRequiredService<IDeckRepository>();
+        var repoB = segunda.ServiceProvider.GetRequiredService<IDeckRepository>();
+        var deckA = (await repoA.GetAsync(criado.Id, Ct))!;
+        var deckB = (await repoB.GetAsync(criado.Id, Ct))!;
+        var detalhes = new DeckDetails("Burn", null, DeckFormat.Casual, false);
+
+        deckA.Update(detalhes, [deckA.ToCardData()[0]], DateTimeOffset.UtcNow);
+        await repoA.SaveChangesAsync(Ct);
+        deckB.Update(detalhes with { Name = "Outro" }, [deckB.ToCardData()[0]], DateTimeOffset.UtcNow);
+
+        await Assert.ThrowsAsync<DeckConflictException>(() => repoB.SaveChangesAsync(Ct));
     }
 
     [Fact]

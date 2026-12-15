@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MtgDecks.Application.Decks;
+using MySql.Data.MySqlClient;
 using MtgDecks.Domain.Decks;
 
 namespace MtgDecks.Infrastructure.Persistence;
@@ -13,7 +14,22 @@ internal sealed class DeckRepository(AppDbContext db) : IDeckRepository
 
     public void Remove(Deck deck) => db.Decks.Remove(deck);
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new DeckConflictException(ex);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
+        {
+            // Duas edições trocando as mesmas cartas ao mesmo tempo esbarram no índice único (DeckId, Name, Zone).
+            throw new DeckConflictException(ex);
+        }
+    }
 
     public async Task<string> GetUserNameAsync(Guid userId, CancellationToken cancellationToken) =>
         await db.Users.Where(u => u.Id == userId).Select(u => u.UserName).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;

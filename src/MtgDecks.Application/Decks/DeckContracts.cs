@@ -55,4 +55,7 @@ public abstract record DeckResult
 
     /// <summary>Deck público de outra pessoa (403).</summary>
     public sealed record Forbidden : DeckResult;
+
+    /// <summary>O deck mudou em outro lugar entre a leitura e a gravação (409).</summary>
+    public sealed record Conflict : DeckResult;
 }

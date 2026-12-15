@@ -85,7 +85,14 @@ public sealed class UpdateDeck(IDeckRepository decks, DeckInputValidator validat
         }
 
         deck!.Update(value.Details, value.Cards, time.GetUtcNow());
-        await decks.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await decks.SaveChangesAsync(cancellationToken);
+        }
+        catch (DeckConflictException)
+        {
+            return new DeckResult.Conflict();
+        }
         return new DeckResult.Success(await views.BuildAsync(deck, cancellationToken));
     }
 }
@@ -102,7 +109,14 @@ public sealed class DeleteDeck(IDeckRepository decks)
         }
 
         decks.Remove(deck!);
-        await decks.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await decks.SaveChangesAsync(cancellationToken);
+        }
+        catch (DeckConflictException)
+        {
+            return new DeckResult.Conflict();
+        }
         return null;
     }
 }
