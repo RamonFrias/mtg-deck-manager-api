@@ -87,7 +87,7 @@ Os testes de integração sobem um MySQL 8.4 num container, então precisam do D
 - [x] Autenticação: cadastro, login e logout por nome de usuário
 - [x] Decks: criar, editar, excluir e ver; formatos com regras de limite; deck público ou privado
 - [x] Cartas: autocomplete e validação pela Scryfall
-- [ ] Comunidade: ver os decks públicos de outros jogadores
+- [x] Comunidade: ver os decks públicos de outros jogadores
 - [ ] Autenticação por token para o app mobile
 - [ ] Deploy: proxy reverso com HTTPS e `ForwardedHeaders` (o limite de requisições por IP depende disso)
 - [ ] Importar e exportar lista no formato do MTG Arena
