@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MtgDecks.Application.Cards;
+using MtgDecks.Application.Decks;
 using MtgDecks.Infrastructure.Identity;
 using MtgDecks.Infrastructure.Persistence;
 using MtgDecks.Infrastructure.Scryfall;
@@ -27,7 +28,23 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(options => options.UseMySQL(connectionString));
         services.AddAccounts();
         services.AddScryfall(configuration);
+        services.AddDecks();
         return services;
+    }
+
+    /// <summary>Casos de uso de deck (a Application não tem pacote de DI; o registro fica aqui).</summary>
+    private static void AddDecks(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IDeckRepository, DeckRepository>();
+        services.AddScoped<DeckCardResolver>();
+        services.AddScoped<DeckInputValidator>();
+        services.AddScoped<DeckViewBuilder>();
+        services.AddScoped<CreateDeck>();
+        services.AddScoped<UpdateDeck>();
+        services.AddScoped<DeleteDeck>();
+        services.AddScoped<GetDeck>();
+        services.AddScoped<ListMyDecks>();
     }
 
     /// <summary>Catálogo de cartas pela Scryfall (skill scryfall): cache, limite de taxa e resiliência.</summary>
