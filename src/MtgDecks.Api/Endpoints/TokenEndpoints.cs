@@ -25,10 +25,11 @@ internal static class TokenEndpoints
         group.MapPost("/token", IssueAsync)
             .RequireRateLimiting(AuthEndpoints.RateLimitPolicy)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithName("IssueToken")
             .WithSummary("Entra com nome de usuário e senha e recebe access token e refresh token (app mobile).")
-            .WithDescription("As mesmas regras do login por cookie: 5 tentativas erradas bloqueiam a conta por 5 minutos, e a resposta de erro é igual para usuário inexistente, senha errada e conta bloqueada. Use o accessToken no cabeçalho Authorization: Bearer; ele vale por expiresIn segundos.");
+            .WithDescription("As mesmas regras do login por cookie: 5 tentativas erradas bloqueiam a conta por 5 minutos, e a resposta de erro é igual para usuário inexistente, senha errada e conta bloqueada. Senha certa com o e-mail ainda não confirmado responde 403 com code \"email_not_confirmed\". Use o accessToken no cabeçalho Authorization: Bearer; ele vale por expiresIn segundos.");
 
         group.MapPost("/token/refresh", RefreshAsync)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -52,8 +53,13 @@ internal static class TokenEndpoints
             return invalid;
         }
 
-        var pair = await tokens.IssueAsync(request.UserName, request.Password, cancellationToken);
-        return pair is null ? AuthEndpoints.LoginFailed() : Issued(pair, response);
+        var result = await tokens.IssueAsync(request.UserName, request.Password, cancellationToken);
+        return result.Status switch
+        {
+            CredentialStatus.Valid => Issued(result.Pair!, response),
+            CredentialStatus.EmailNotConfirmed => AuthEndpoints.EmailNotConfirmed(),
+            _ => AuthEndpoints.LoginFailed(),
+        };
     }
 
     private static async Task<Results<Ok<TokenResponse>, ValidationProblem, ProblemHttpResult>> RefreshAsync(

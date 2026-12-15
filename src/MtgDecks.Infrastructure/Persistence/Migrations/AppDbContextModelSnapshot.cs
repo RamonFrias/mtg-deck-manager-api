@@ -181,6 +181,31 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
                     b.ToTable("DeckCards", (string)null);
                 });
 
+            modelBuilder.Entity("MtgDecks.Domain.Users.EmailConfirmationCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("EmailConfirmationCodes", (string)null);
+                });
+
             modelBuilder.Entity("MtgDecks.Infrastructure.Identity.AppUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -338,6 +363,15 @@ namespace MtgDecks.Infrastructure.Persistence.Migrations
                     b.HasOne("MtgDecks.Domain.Decks.Deck", null)
                         .WithMany("Cards")
                         .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MtgDecks.Domain.Users.EmailConfirmationCode", b =>
+                {
+                    b.HasOne("MtgDecks.Infrastructure.Identity.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("MtgDecks.Domain.Users.EmailConfirmationCode", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -15,8 +15,7 @@ public class CardEndpointsTests(MySqlFixture db)
     {
         var client = db.CreateClient();
         var nome = $"cartas-{Guid.NewGuid():N}"[..20];
-        var response = await client.PostAsJsonAsync("/api/auth/register", new { userName = nome, email = $"{nome}@exemplo.com", password = "Senha#123" }, Ct);
-        response.EnsureSuccessStatusCode();
+        await Contas.CadastrarConfirmado(db, client, nome, $"{nome}@exemplo.com", ct: Ct);
         return client;
     }
 
@@ -26,7 +25,7 @@ public class CardEndpointsTests(MySqlFixture db)
         var factory = db.Factory.WithWebHostBuilder(b => b.UseSetting("RateLimiting:CardsPermitLimit", "3"));
         var client = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         var nome = $"limite-{Guid.NewGuid():N}"[..20];
-        (await client.PostAsJsonAsync("/api/auth/register", new { userName = nome, email = $"{nome}@exemplo.com", password = "Senha#123" }, Ct)).EnsureSuccessStatusCode();
+        await Contas.CadastrarConfirmado(db, client, nome, $"{nome}@exemplo.com", ct: Ct);
 
         for (var i = 0; i < 3; i++)
         {
