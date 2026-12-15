@@ -43,14 +43,14 @@ internal sealed class DeckRepository(AppDbContext db) : IDeckRepository
         if (!string.IsNullOrWhiteSpace(query.Name))
         {
             var pattern = LikePattern(query.Name);
-            decks = decks.Where(d => EF.Functions.Like(d.Name, pattern, "\\"));
+            decks = decks.Where(d => EF.Functions.Like(d.Name, pattern, LikeEscape));
         }
 
         var withOwner = WithOwner(decks);
         if (!string.IsNullOrWhiteSpace(query.Owner))
         {
             var pattern = LikePattern(query.Owner);
-            withOwner = withOwner.Where(x => EF.Functions.Like(x.OwnerUserName, pattern, "\\"));
+            withOwner = withOwner.Where(x => EF.Functions.Like(x.OwnerUserName, pattern, LikeEscape));
         }
 
         var total = await withOwner.CountAsync(cancellationToken);
@@ -82,7 +82,13 @@ internal sealed class DeckRepository(AppDbContext db) : IDeckRepository
         new DeckSummary(x.Deck.Id, x.Deck.Name, x.Deck.Format, x.Deck.IsPublic, x.Deck.Colors, x.Deck.MainCount,
             x.Deck.SideboardCount, x.Deck.CommanderCount, x.Deck.OwnerId, x.OwnerUserName, x.Deck.UpdatedAt);
 
-    /// <summary>"Contém", com os curingas do LIKE (%, _) e a barra escapados: o texto do usuário é só texto.</summary>
+    /// <summary>
+    /// Caractere de escape do LIKE. Não é a barra: no MySQL ela já escapa dentro do literal, e o provider gera
+    /// <c>ESCAPE '\'</c>, que dá erro de sintaxe.
+    /// </summary>
+    private const string LikeEscape = "!";
+
+    /// <summary>"Contém", com os curingas do LIKE (%, _) e o próprio escape escapados: o texto do usuário é só texto.</summary>
     private static string LikePattern(string text) =>
-        "%" + text.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        "%" + text.Trim().Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
 }
