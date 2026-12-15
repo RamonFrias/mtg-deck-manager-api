@@ -23,6 +23,9 @@ coverage/
 # Claude Code: preferências pessoais (o .claude/settings.json do time é versionado)
 .claude/settings.local.json
 
+# E-mails gravados em desenvolvimento (Email:Mode = Arquivo, ADR 0013): têm códigos e endereços de teste.
+src/MtgDecks.Api/emails/
+
 # Sistema
 Thumbs.db
 .DS_Store
