@@ -46,6 +46,7 @@ app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapCardEndpoints();
 app.MapDeckEndpoints();
+app.MapCommunityEndpoints();
 
 app.Run();
 

@@ -40,6 +40,7 @@ Regra de negócio sempre no Domain, nunca no endpoint nem nos clientes. Web e mo
 - Deck público ou privado; só o dono edita ou exclui.
 - Nome da carta com autocomplete da Scryfall, sempre via esta API (skill `scryfall`). As cartas chegam pelo nome; a API completa os dados pela Scryfall e, se ela estiver fora do ar, salva assim mesmo com aviso.
 - Comunidade: lista dos decks públicos com filtros por formato, cor, nome do deck e dono (ADR 0009).
+- Importar e exportar no formato de texto do MTG Arena (`ArenaDeckList`, ADR 0012): a importação passa pelas mesmas regras do cadastro.
 - Conta (ADR 0007 e 0008): nome de usuário até 50 caracteres, qualquer caractere visível (invisíveis e de controle recusados, exceto os que formam emojis), sem espaços nas pontas e sem diferenciar maiúsculas (acentos diferenciam); e-mail obrigatório e único; senha com 8 ou mais caracteres, maiúscula, minúscula, número e caractere especial; 5 erros bloqueiam por 5 minutos. As regras ficam em `AccountRules` (Domain); o Identity as usa pelos validadores da Infrastructure.
 
 ## Comandos

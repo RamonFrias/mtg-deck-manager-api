@@ -45,6 +45,9 @@ public static class DependencyInjection
         services.AddScoped<DeleteDeck>();
         services.AddScoped<GetDeck>();
         services.AddScoped<ListMyDecks>();
+        services.AddScoped<ListPublicDecks>();
+        services.AddScoped<ImportDeck>();
+        services.AddScoped<ExportDeck>();
     }
 
     /// <summary>Catálogo de cartas pela Scryfall (skill scryfall): cache, limite de taxa e resiliência.</summary>
