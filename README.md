@@ -110,12 +110,12 @@ dotnet user-secrets set "Email:Smtp:UseStartTls" "false" --project src/MtgDecks.
 
 | Configuração | Padrão | Uso |
 |---|---|---|
-| `Email:Mode` | `Arquivo` em Development; **obrigatório** nos outros ambientes | `Smtp` ou `Arquivo` |
+| `Email:Mode` | `Arquivo` em Development; **obrigatório** nos outros ambientes | `Smtp` (produção) ou `Arquivo` (fora de Development, só numa homologação: ninguém recebe o código) |
 | `Email:From` | `nao-responda@localhost` em Development; **obrigatório** nos outros | remetente, ex.: `MTG Deck Manager <nao-responda@seu-dominio>` |
 | `Email:PickupDirectory` | `emails` (relativo ao content root) | pasta dos `.eml` no modo Arquivo |
 | `Email:Smtp:Host` | **obrigatório** no modo Smtp | servidor SMTP |
 | `Email:Smtp:Port` | `587` | porta |
-| `Email:Smtp:UseStartTls` | `true` | `true` exige STARTTLS; `false` deixa o MailKit escolher (TLS direto na 465 ou sem TLS num servidor de teste) |
+| `Email:Smtp:UseStartTls` | `true` | `true` exige STARTTLS; `false` é TLS direto na porta 465, ou sem TLS em outra porta (só aceito em Development, para servidor de teste) |
 | `Email:Smtp:UserName` e `Email:Smtp:Password` | sem autenticação | a senha só por user-secrets ou variável de ambiente (`Email__Smtp__Password`), nunca no `appsettings` |
 
 Fora de Development, sem essa configuração (ou com valor inválido) a API não sobe e diz o que falta.

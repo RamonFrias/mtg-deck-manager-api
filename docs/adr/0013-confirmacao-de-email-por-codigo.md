@@ -32,6 +32,7 @@ O ADR 0007 tornou o e-mail obrigatório e único, mas nunca conferia se ele era 
 
 - `UserResponse` ganha `emailConfirmed`. É um campo novo: o contrato continua compatível.
 - **Uma resposta só para a confirmação que falha:** código errado, expirado ou esgotado, fora do formato, usuário inexistente e conta já confirmada respondem 400 com `errors.code = ["Código inválido ou expirado. Peça um novo código."]`. Assim a rota não serve para descobrir contas.
+- **Conta bloqueada por senhas erradas (ADR 0007) também confirma e entra:** o bloqueio protege a senha, e quem tem o código provou que lê o e-mail da conta.
 - **Conta já confirmada:** o código é apagado na confirmação, então qualquer código (até o que valia) dá o mesmo 400. Quem já confirmou entra pelo login.
 - **O 403 só vem depois da senha certa.** Senha errada continua com o 401 genérico do ADR 0007, e conta bloqueada também. Quem não sabe a senha não descobre se a conta existe nem se falta confirmar.
 - O reenvio não diz nada: 202 para conta inexistente, já confirmada, dentro dos 60 segundos ou enviado de fato.
@@ -55,13 +56,13 @@ Tabela `EmailConfirmationCodes`, com chave primária `UserId` (FK para `Users`, 
 
 ### Envio do e-mail
 
-- `IConfirmationCodeSender` na Application. Na Infrastructure, a implementação **põe o código numa fila em memória** (`Channel`), e um `BackgroundService` monta e envia o e-mail um por vez. O cadastro e o reenvio não esperam o SMTP, não falham se ele estiver fora do ar, e o tempo de resposta do reenvio não muda conforme a conta existe.
+- `IConfirmationCodeSender` na Application. Na Infrastructure, a implementação **põe o código numa fila em memória** (`Channel`), e um `BackgroundService` monta e envia o e-mail um por vez. O cadastro e o reenvio não esperam o SMTP e não falham se ele estiver fora do ar. Sem isso, o reenvio demoraria centenas de milissegundos (o SMTP) só quando a conta existe.
 - Duas saídas, por `Email:Mode`:
   - **`Arquivo`** (padrão em Development e Testing): grava o `.eml` em `Email:PickupDirectory` (padrão `emails/` no content root, `src/MtgDecks.Api/emails/` ao rodar local, fora do Git). Só em Development o código também vai para o log.
-  - **`Smtp`**: MailKit 5.1.0. Configuração `Email:From`, `Email:Smtp:Host`, `Port` (padrão 587), `UseStartTls` (padrão `true`, exige STARTTLS; `false` deixa o MailKit escolher: TLS direto na 465), `UserName` e `Password`. A senha só por variável de ambiente ou user-secrets.
+  - **`Smtp`**: MailKit 5.1.0. Configuração `Email:From`, `Email:Smtp:Host`, `Port` (padrão 587), `UseStartTls` (padrão `true`, exige STARTTLS e falha se o servidor não oferecer; `false` é TLS direto na porta 465, e em outra porta é sem TLS, aceito só em Development e Testing, para um servidor de teste local), `UserName` e `Password`. A senha só por variável de ambiente ou user-secrets.
 - **Fora de Development e Testing**, sem `Email:Mode` e `Email:From` a API não sobe. Valor inválido (modo, remetente, porta, `UseStartTls`, usuário sem senha) impede a subida em qualquer ambiente, com a mensagem do que configurar. O modo `Arquivo` explícito é aceito fora de Development (útil numa homologação), mas nunca escreve o código no log.
 - O e-mail tem texto e HTML, em português, com o código, a validade e o nome de usuário (codificado no HTML); nenhum outro dado da conta. O código não vai no assunto, para não aparecer na notificação do celular.
-- Falha de envio vai para o log sem o código nem o endereço; a pessoa pede outro código.
+- Falha de envio vai para o log sem o código; da recusa do SMTP, só os códigos de status, porque a mensagem do servidor costuma repetir o endereço. A pessoa pede outro código.
 
 ### Contas que já existiam
 
@@ -80,6 +81,8 @@ A migration `ConfirmacaoDeEmail` marca como confirmadas todas as contas existent
 
 - Uma conta nova não entra até confirmar o e-mail. O cliente web e o mobile precisam da tela do código: depois do cadastro e quando o login ou o token responderem 403 com `email_not_confirmed`.
 - **Mudança de comportamento** no cadastro: ele não abre mais sessão. O contrato (campos e rotas) continua compatível, mas o web que esperava o cookie depois do cadastro precisa do PR correspondente.
+- **Tempo de resposta:** a confirmação e o reenvio fazem mais consultas ao banco quando a conta existe e está pendente (alguns milissegundos), como a diferença entre senha errada e usuário inexistente aceita no ADR 0007. O limite por IP torna a medição impraticável; o envio, que é o que demora, fica fora da requisição.
+- **Atrapalhar a confirmação de outra pessoa:** o nome de usuário é público (aparece na comunidade), e qualquer um pode pedir um código novo a cada 60 segundos ou esgotar as 5 tentativas do código atual, e o dono precisa pedir outro. Não dá acesso à conta. Se virar abuso, limitar reenvios e tentativas por conta, e não só por IP.
 - Força bruta do código: 5 tentativas por código e um código por minuto dão no máximo 7.200 palpites por dia numa conta não confirmada (cerca de 0,7% de chance por dia, contra um milhão de códigos), além do limite por IP. O ganho é pequeno (uma conta recém-criada, sem decks), e cada código novo vai para o e-mail do dono. Se incomodar, limitar os reenvios por dia ou bloquear a conta depois de N códigos esgotados.
 - Contas nunca confirmadas ocupam o nome e o e-mail para sempre. Falta uma limpeza periódica das não confirmadas depois de alguns dias (job futuro, junto com o dos refresh tokens).
 - O cadastro continua dizendo quando o nome ou o e-mail já estão em uso (ADR 0007). Com o envio de e-mail pronto, ele pode passar a responder sempre igual e avisar por e-mail; fica para depois.
