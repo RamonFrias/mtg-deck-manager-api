@@ -7,9 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MtgDecks.Application.Cards;
 using MtgDecks.Application.Decks;
+using MtgDecks.Application.Users;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using MtgDecks.Infrastructure.Email;
 using MtgDecks.Infrastructure.Identity;
 using MtgDecks.Infrastructure.Persistence;
 using MtgDecks.Infrastructure.Scryfall;
@@ -34,6 +36,7 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options => options.UseMySQL(connectionString));
         services.AddAccounts(JwtSettings.FromConfiguration(configuration, environment));
+        services.AddEmail(EmailSettings.FromConfiguration(configuration, environment));
         services.AddScryfall(configuration);
         services.AddDecks();
         return services;
@@ -85,8 +88,28 @@ public static class DependencyInjection
     }
 
     /// <summary>
+    /// E-mail do código de confirmação (ADR 0013): o cadastro e o reenvio põem o código numa fila, e um serviço em
+    /// segundo plano grava o .eml numa pasta (modo Arquivo) ou envia por SMTP. A configuração é conferida na subida.
+    /// </summary>
+    private static void AddEmail(this IServiceCollection services, EmailSettings settings)
+    {
+        services.AddSingleton(settings);
+        services.AddSingleton<ConfirmationEmailQueue>();
+        services.AddSingleton<IConfirmationCodeSender, QueuedConfirmationCodeSender>();
+        services.AddHostedService<ConfirmationEmailWorker>();
+        if (settings.Mode == EmailMode.Smtp)
+        {
+            services.AddSingleton<IEmailTransport, SmtpTransport>();
+        }
+        else
+        {
+            services.AddSingleton<IEmailTransport, PickupDirectoryTransport>();
+        }
+    }
+
+    /// <summary>
     /// Identity com login por nome de usuário e cookie HttpOnly (ADR 0003), com as regras do ADR 0007, e token JWT
-    /// com refresh token para o app mobile (ADR 0010).
+    /// com refresh token para o app mobile (ADR 0010). A conta só entra depois de confirmar o e-mail (ADR 0013).
     /// </summary>
     private static void AddAccounts(this IServiceCollection services, JwtSettings jwt)
     {
@@ -109,8 +132,10 @@ public static class DependencyInjection
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
                 options.Lockout.AllowedForNewUsers = true;
 
+                // Conta só entra com o e-mail confirmado (ADR 0013). O AccountService confere a senha antes, para a
+                // exigência não revelar a quem não sabe a senha que a conta existe.
+                options.SignIn.RequireConfirmedEmail = true;
                 options.SignIn.RequireConfirmedAccount = false;
-                options.SignIn.RequireConfirmedEmail = false;
             })
             .AddEntityFrameworkStores<AppDbContext>()
             .AddSignInManager()
@@ -146,6 +171,7 @@ public static class DependencyInjection
         services.AddSingleton(jwt);
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<AccountService>();
+        services.AddScoped<EmailConfirmationService>();
         services.AddScoped<TokenService>();
     }
 

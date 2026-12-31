@@ -6,7 +6,7 @@ using MySql.Data.MySqlClient;
 
 namespace MtgDecks.Infrastructure.Identity;
 
-public sealed record AccountInfo(Guid Id, string UserName, string Email);
+public sealed record AccountInfo(Guid Id, string UserName, string Email, bool EmailConfirmed);
 
 /// <summary>Resultado do cadastro. Os erros vêm por campo (userName, email, password), prontos para a tela.</summary>
 public sealed record RegisterResult(AccountInfo? Account, IReadOnlyDictionary<string, string[]> Errors, bool IsConflict)
@@ -15,18 +15,38 @@ public sealed record RegisterResult(AccountInfo? Account, IReadOnlyDictionary<st
         new(null, errors, isConflict);
 }
 
-/// <summary>Resultado do login. Falha não diz o motivo (usuário inexistente, senha errada ou conta bloqueada).</summary>
-public sealed record LoginResult(AccountInfo? Account)
+/// <summary>Resultado da conferência de usuário e senha.</summary>
+public enum CredentialStatus
 {
-    public bool Succeeded => Account is not null;
+    /// <summary>Usuário inexistente, senha errada ou conta bloqueada: o motivo não é revelado (ADR 0007).</summary>
+    Invalid,
+
+    /// <summary>Senha certa, mas o e-mail ainda não foi confirmado (ADR 0013). Só é dito a quem acertou a senha.</summary>
+    EmailNotConfirmed,
+
+    Valid,
 }
 
+/// <summary>Usuário e senha conferidos. <see cref="User"/> só vem quando <see cref="Status"/> é <see cref="CredentialStatus.Valid"/>.</summary>
+public sealed record CredentialCheck(CredentialStatus Status, AppUser? User)
+{
+    public static readonly CredentialCheck Invalid = new(CredentialStatus.Invalid, null);
+    public static readonly CredentialCheck EmailNotConfirmed = new(CredentialStatus.EmailNotConfirmed, null);
+}
+
+/// <summary>Resultado do login. <see cref="Account"/> só vem quando <see cref="Status"/> é <see cref="CredentialStatus.Valid"/>.</summary>
+public sealed record LoginResult(CredentialStatus Status, AccountInfo? Account);
+
 /// <summary>
-/// Cadastro, login e logout sobre o Identity (ADR 0003 e 0007). Fica na Infrastructure, e não atrás de uma
+/// Cadastro, login, logout e confirmação de e-mail sobre o Identity (ADR 0003, 0007 e 0013). Fica na Infrastructure, e não atrás de uma
 /// interface na Application, porque é autenticação de framework, não regra de negócio: a única regra (o formato
 /// de nome, senha e e-mail) está no Domain, em <see cref="AccountRules"/>.
 /// </summary>
-public sealed class AccountService(UserManager<AppUser> users, SignInManager<AppUser> signIn, IPasswordHasher<AppUser> hasher)
+public sealed class AccountService(
+    UserManager<AppUser> users,
+    SignInManager<AppUser> signIn,
+    IPasswordHasher<AppUser> hasher,
+    EmailConfirmationService confirmation)
 {
     public const string UserNameField = "userName";
     public const string EmailField = "email";
@@ -44,7 +64,11 @@ public sealed class AccountService(UserManager<AppUser> users, SignInManager<App
     // usuários na mesma faixa só esperam um pelo outro. Vale para uma instância da API (ADR 0007).
     private static readonly SemaphoreSlim[] s_loginLocks = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
 
-    public async Task<RegisterResult> RegisterAsync(string? userName, string? email, string? password)
+    /// <summary>
+    /// Cria a conta com o e-mail ainda não confirmado e envia o código de confirmação. Não abre sessão: a conta só
+    /// entra depois de confirmar o e-mail (ADR 0013).
+    /// </summary>
+    public async Task<RegisterResult> RegisterAsync(string? userName, string? email, string? password, CancellationToken cancellationToken = default)
     {
         var errors = new Dictionary<string, string[]>();
         AddErrors(errors, UserNameField, AccountRules.ValidateUserName(userName));
@@ -84,30 +108,33 @@ public sealed class AccountService(UserManager<AppUser> users, SignInManager<App
             return RegisterResult.Invalid(ByField(result.Errors), isConflict);
         }
 
-        await signIn.SignInAsync(user, isPersistent: false);
+        // Se o código não for gravado (falha do banco ou requisição cancelada), a conta fica sem código e a pessoa
+        // pede outro pelo reenvio.
+        await confirmation.IssueAsync(user, cancellationToken);
         return new RegisterResult(ToInfo(user), new Dictionary<string, string[]>(), IsConflict: false);
     }
 
     /// <summary>Login por cookie (web): confere a senha com as proteções de <see cref="CheckCredentialsAsync"/> e cria a sessão.</summary>
     public async Task<LoginResult> LoginAsync(string? userName, string? password, bool rememberMe)
     {
-        var user = await CheckCredentialsAsync(userName, password);
-        if (user is null)
+        var check = await CheckCredentialsAsync(userName, password);
+        if (check.User is not { } user)
         {
-            return new LoginResult(null);
+            return new LoginResult(check.Status, null);
         }
 
         // O mesmo que o PasswordSignInAsync faz depois de conferir a senha (o app não usa dois fatores).
         await signIn.SignInWithClaimsAsync(user, rememberMe, [new Claim("amr", "pwd")]);
-        return new LoginResult(ToInfo(user));
+        return new LoginResult(CredentialStatus.Valid, ToInfo(user));
     }
 
     /// <summary>
     /// Confere usuário e senha sem criar sessão: serve ao login por cookie e ao token do app mobile (ADR 0010).
-    /// Devolve null sem dizer o motivo (usuário inexistente, senha errada ou conta bloqueada), conta a tentativa
-    /// errada para o bloqueio, recusa senha acima do máximo sem calcular hash e faz um login por vez por usuário.
+    /// Falha sem dizer o motivo (usuário inexistente, senha errada ou conta bloqueada), conta a tentativa errada para
+    /// o bloqueio, recusa senha acima do máximo sem calcular hash e faz um login por vez por usuário. E-mail não
+    /// confirmado só aparece depois da senha certa, para não revelar nada a quem não a sabe (ADR 0013).
     /// </summary>
-    public async Task<AppUser?> CheckCredentialsAsync(string? userName, string? password)
+    public async Task<CredentialCheck> CheckCredentialsAsync(string? userName, string? password)
     {
         password ??= string.Empty;
 
@@ -115,7 +142,7 @@ public sealed class AccountService(UserManager<AppUser> users, SignInManager<App
         var name = AccountRules.NormalizeUserName(userName);
         if (name.Length == 0 || password.Length > AccountRules.PasswordMaxLength)
         {
-            return null;
+            return CredentialCheck.Invalid;
         }
 
         var gate = s_loginLocks[(users.NormalizeName(name).GetHashCode() & int.MaxValue) % s_loginLocks.Length];
@@ -127,17 +154,48 @@ public sealed class AccountService(UserManager<AppUser> users, SignInManager<App
             if (user is null || await users.IsLockedOutAsync(user))
             {
                 hasher.VerifyHashedPassword(s_dummyUser, s_dummyHash, password);
-                return null;
+                return CredentialCheck.Invalid;
             }
 
-            var result = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
-            return result.Succeeded ? user : null;
+            // O que o SignInManager.CheckPasswordSignInAsync faz, mas com a senha antes da confirmação do e-mail: com
+            // RequireConfirmedEmail, ele recusaria a conta não confirmada antes de conferir a senha, e a resposta
+            // diferente revelaria a qualquer um que a conta existe e não foi confirmada.
+            if (!await users.CheckPasswordAsync(user, password))
+            {
+                await users.AccessFailedAsync(user); // 5 erros bloqueiam a conta (ADR 0007)
+                return CredentialCheck.Invalid;
+            }
+
+            await users.ResetAccessFailedCountAsync(user);
+            return await signIn.CanSignInAsync(user)
+                ? new CredentialCheck(CredentialStatus.Valid, user)
+                : CredentialCheck.EmailNotConfirmed;
         }
         finally
         {
             gate.Release();
         }
     }
+
+    /// <summary>
+    /// Confirma o e-mail pelo código e abre a sessão por cookie, como um login sem "lembrar de mim". Devolve null sem
+    /// dizer o motivo (usuário inexistente, já confirmado, código errado, expirado ou esgotado).
+    /// </summary>
+    public async Task<AccountInfo?> ConfirmEmailAsync(string? userName, string? code, CancellationToken cancellationToken)
+    {
+        var user = await confirmation.ConfirmAsync(userName, code, cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+
+        await signIn.SignInWithClaimsAsync(user, isPersistent: false, [new Claim("amr", "otp")]);
+        return ToInfo(user);
+    }
+
+    /// <summary>Reenvia o código, se a conta existe, não está confirmada e já passou o intervalo mínimo. Não diz se enviou.</summary>
+    public Task ResendConfirmationAsync(string? userName, CancellationToken cancellationToken) =>
+        confirmation.ResendAsync(userName, cancellationToken);
 
     public Task LogoutAsync() => signIn.SignOutAsync();
 
@@ -183,5 +241,5 @@ public sealed class AccountService(UserManager<AppUser> users, SignInManager<App
         }
     }
 
-    private static AccountInfo ToInfo(AppUser user) => new(user.Id, user.UserName!, user.Email!);
+    private static AccountInfo ToInfo(AppUser user) => new(user.Id, user.UserName!, user.Email!, user.EmailConfirmed);
 }

@@ -1,6 +1,6 @@
 # 0007 · Regras de conta: nome de usuário, senha, e-mail e bloqueio
 
-**Status:** aceito · 2026-12-05 · a regra de caracteres do nome de usuário foi complementada pelo [0008](0008-nome-sem-caracteres-invisiveis.md)
+**Status:** aceito · 2026-12-05 · a regra de caracteres do nome de usuário foi complementada pelo [0008](0008-nome-sem-caracteres-invisiveis.md) · complementado pelo [0013](0013-confirmacao-de-email-por-codigo.md): a conta só entra depois de confirmar o e-mail, e o cadastro não faz mais login
 
 ## Contexto
 

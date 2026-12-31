@@ -61,6 +61,10 @@ public class JwtSigningKeyTests
         {
             builder.UseEnvironment("Production");
             builder.UseSetting("ConnectionStrings:MtgDecks", "Server=localhost;Database=mtgdecks_tests;User=test");
+            // E-mail configurado (ADR 0013), para o teste falhar só pela chave.
+            builder.UseSetting("Email:Mode", "Smtp");
+            builder.UseSetting("Email:From", "nao-responda@exemplo.com");
+            builder.UseSetting("Email:Smtp:Host", "smtp.exemplo.com");
             if (signingKey is not null)
             {
                 builder.UseSetting("Jwt:SigningKey", signingKey);

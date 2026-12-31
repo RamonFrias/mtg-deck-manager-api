@@ -18,6 +18,8 @@
   <ItemGroup Label="Integrações">
     <!-- Novas tentativas, timeout e circuit breaker no HttpClient da Scryfall. -->
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
+    <!-- E-mail do código de confirmação (ADR 0013): SMTP pelo MailKit; o MimeKit, que vem junto, monta a mensagem e grava o .eml em dev. -->
+    <PackageVersion Include="MailKit" Version="5.1.0" />
   </ItemGroup>
 
   <!-- Token do app mobile (ADR 0010): JWT de acesso validado pelo JwtBearer, ao lado do cookie do Identity. -->

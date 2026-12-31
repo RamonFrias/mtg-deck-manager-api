@@ -43,4 +43,21 @@ public class AuthRateLimitTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.TooManyRequests, passouDoLimite.StatusCode);
         Assert.True(passouDoLimite.Headers.RetryAfter is not null, "esperava o cabeçalho Retry-After");
     }
+
+    [Fact]
+    public async Task Confirmacao_de_e_mail_e_reenvio_dividem_o_limite_com_o_login()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = factory
+            .WithWebHostBuilder(b => b.UseSetting("RateLimiting:AuthPermitLimit", "2"))
+            .CreateClient();
+
+        var confirmar = await client.PostAsJsonAsync("/api/auth/confirm-email", new { }, ct);
+        var reenviar = await client.PostAsJsonAsync("/api/auth/confirm-email/resend", new { }, ct);
+        var passouDoLimite = await client.PostAsJsonAsync("/api/auth/confirm-email", new { }, ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, confirmar.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, reenviar.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, passouDoLimite.StatusCode);
+    }
 }

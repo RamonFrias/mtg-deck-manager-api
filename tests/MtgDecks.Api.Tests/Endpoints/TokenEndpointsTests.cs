@@ -23,18 +23,17 @@ public class TokenEndpointsTests(MySqlFixture db)
     private const string RefreshFalhou = "A sessão expirou ou não vale mais. Entre de novo com nome de usuário e senha.";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private sealed record UserResponse(Guid Id, string UserName, string Email);
+    private sealed record UserResponse(Guid Id, string UserName, string Email, bool EmailConfirmed);
 
     private sealed record TokenResponse(string TokenType, string AccessToken, long ExpiresIn, string RefreshToken);
 
     private static string NomeUnico(string prefixo = "mobile") => $"{prefixo}-{Guid.NewGuid():N}"[..(prefixo.Length + 13)];
 
+    /// <summary>Conta com o e-mail já confirmado (só ela recebe token, ADR 0013).</summary>
     private async Task<string> CriarConta()
     {
         var nome = NomeUnico();
-        var response = await db.CreateClient().PostAsJsonAsync(
-            "/api/auth/register", new { userName = nome, email = $"{Guid.NewGuid():N}@exemplo.com", password = Senha }, Ct);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await Contas.CadastrarConfirmado(db, db.CreateClient(), nome, ct: Ct);
         return nome;
     }
 
@@ -112,6 +111,33 @@ public class TokenEndpointsTests(MySqlFixture db)
         Assert.Equal(HttpStatusCode.Unauthorized, inexistente.StatusCode);
         Assert.Equal(LoginFalhou, await Detalhe(senhaErrada));
         Assert.Equal(LoginFalhou, await Detalhe(inexistente));
+    }
+
+    [Fact]
+    public async Task Conta_sem_e_mail_confirmado_recebe_403_com_o_code_e_sem_token()
+    {
+        var nome = NomeUnico();
+        Assert.Equal(HttpStatusCode.Created, (await Contas.Cadastrar(db.CreateClient(), nome, ct: Ct)).StatusCode);
+
+        var response = await PedirToken(nome);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problema = (await response.Content.ReadFromJsonAsync<ProblemDetails>(Ct))!;
+        Assert.Equal("Confirme seu e-mail para entrar.", problema.Title);
+        Assert.Equal("email_not_confirmed", problema.Extensions["code"]?.ToString());
+        Assert.DoesNotContain("accessToken", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Conta_sem_e_mail_confirmado_com_senha_errada_recebe_o_401_generico()
+    {
+        var nome = NomeUnico();
+        await Contas.Cadastrar(db.CreateClient(), nome, ct: Ct);
+
+        var response = await PedirToken(nome, "Errada#123");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(LoginFalhou, await Detalhe(response));
     }
 
     [Fact]
@@ -195,7 +221,7 @@ public class TokenEndpointsTests(MySqlFixture db)
         // Um "navegador" logado por cookie que manda também um Bearer: vale o Bearer, que é inválido.
         var client = db.CreateClient();
         var nome = NomeUnico();
-        await client.PostAsJsonAsync("/api/auth/register", new { userName = nome, email = $"{Guid.NewGuid():N}@exemplo.com", password = Senha }, Ct);
+        await Contas.CadastrarConfirmado(db, client, nome, ct: Ct);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me", Ct)).StatusCode);
 
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");

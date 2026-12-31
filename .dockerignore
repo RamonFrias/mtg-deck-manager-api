@@ -12,6 +12,9 @@ tests/
 deploy/
 *.md
 
+# E-mails gravados em desenvolvimento (modo Arquivo).
+**/emails/
+
 # Segredos nunca entram na imagem.
 **/.env
 **/.env.*

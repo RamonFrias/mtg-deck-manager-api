@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using MtgDecks.Domain.Decks;
+using MtgDecks.Domain.Users;
 using MtgDecks.Infrastructure.Identity;
 
 namespace MtgDecks.Infrastructure.Persistence;
@@ -15,6 +16,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 
     /// <summary>Refresh tokens do app mobile (ADR 0010).</summary>
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    /// <summary>Códigos de confirmação de e-mail pendentes (ADR 0013).</summary>
+    public DbSet<EmailConfirmationCode> EmailConfirmationCodes => Set<EmailConfirmationCode>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

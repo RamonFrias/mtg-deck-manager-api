@@ -67,6 +67,15 @@ services:
       AllowedHosts: ${DOMINIO:?defina no .env}
       # X-Forwarded-For e X-Forwarded-Proto só valem vindo da rede do proxy, onde só estão o Caddy e a API.
       ForwardedHeaders__KnownNetworks__0: ${REDE_PROXY:-172.30.10.0/24}
+      # E-mail do código de confirmação da conta (ADR 0013), por SMTP. Sem isso a API não sobe.
+      # A saída para o servidor SMTP é pela rede proxy (a rede dados não tem internet).
+      Email__Mode: Smtp
+      Email__From: ${EMAIL_REMETENTE:?defina no .env}
+      Email__Smtp__Host: ${SMTP_HOST:?defina no .env}
+      Email__Smtp__Port: ${SMTP_PORTA:-587}
+      Email__Smtp__UseStartTls: ${SMTP_STARTTLS:-true}
+      Email__Smtp__UserName: ${SMTP_USUARIO:-}
+      Email__Smtp__Password: ${SMTP_SENHA:-}
     volumes:
       # Chaves do cookie de sessão: sem o volume, toda nova versão desloga todo mundo.
       - api-chaves:/var/lib/mtgdecks/chaves

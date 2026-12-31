@@ -42,8 +42,7 @@ internal static class DeckTestHelpers
     {
         var client = db.CreateClient();
         var nome = $"deck-{Guid.NewGuid():N}"[..20];
-        var response = await client.PostAsJsonAsync("/api/auth/register", new { userName = nome, email = $"{nome}@exemplo.com", password = "Senha#123" }, ct);
-        response.EnsureSuccessStatusCode();
+        await Contas.CadastrarConfirmado(db, client, nome, $"{nome}@exemplo.com", ct: ct);
         return (client, nome);
     }
 
